@@ -66,4 +66,5 @@ The export still succeeds when a script fails to parse, and a parse error only s
 
 - Compatibility renderer, single-threaded web export and the 800x600 `canvas_items` stretch are required by the web player.
 - If the browser drops the WebGL context (GPU reset, low memory, many game tabs), the engine's blocking alert is replaced by a GRAPHICS RESTART overlay that reloads the page; see `godot/web_recovery.gd`. Two losses within 20 seconds change the overlay to a manual RELOAD with a hint, so it cannot fall into a reload loop.
+- The page itself comes from `godot/shell.html` (`html/custom_html_shell` in the export preset). It replaces the engine's terse "features required to run Godot projects are missing" notice with a WEBGL2 IS OFF screen that names the browser settings to change and offers a RETRY button. Godot 4 has no WebGL1 path, so a browser without WebGL2 cannot run the game at all. Add `?nowebgl=1` to the URL to preview that screen on a machine that does have WebGL2.
 - `AGENTS.md` documents the code structure and the gameplay tuning rules.

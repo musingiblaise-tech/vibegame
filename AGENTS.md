@@ -17,6 +17,7 @@ A stick-figure fighting game with super powers, built with Godot 4.4 (GDScript) 
 - `godot/audio.gd` — `GameAudio`: every sound effect and the music loop are synthesized into `AudioStreamWAV` buffers at boot (~220 ms), played through a pool of `AudioStreamPlayer`s. No audio assets exist.
 - `godot/hud.gd` — health/energy bars, weapon label, compact power icons, rounds, touch layer, pause menu, title and game-over screens.
 - `godot/web_recovery.gd` — web only: replaces the engine's "WebGL context lost" alert with a reload overlay (`WebRecovery.install()` runs first in `main.gd` `_ready`).
+- `godot/shell.html` — the web page shell (`html/custom_html_shell`): the engine boot and status overlay plus the WEBGL2 IS OFF screen for browsers without WebGL2. Page-level work belongs here, never in `game/index.html`, which the export rewrites.
 
 ## Build and serve
 
