@@ -9,10 +9,10 @@ A stick-figure fighting game with super powers, built with Godot 4.4 (GDScript) 
 
 ## Files
 
-- `godot/main.gd` — phase machine (title, countdown, fight, wave clear, game over), waves, projectiles, thunder/meteor powers, background art, input map.
-- `godot/fighter.gd` — one stick fighter class used by both player and AI: physics, attacks, block, dash, powers, pose animation and `_draw()` stick rendering.
-- `godot/fireball.gd`, `godot/effects.gd` — projectile and particle/lightning/meteor effects.
-- `godot/hud.gd` — health/energy bars, power boxes, combo, title and game-over screens.
+- `godot/main.gd` — modes (solo waves / 2-player versus), phase machine, waves and bosses, laser scheduling, projectiles, background art, input map.
+- `godot/fighter.gd` — one stick fighter class used by both players and the AI: physics, attacks, block, dash, five powers, shield, pose animation and `_draw()` stick rendering. `act` selects the input prefix (`p_` / `p2_`).
+- `godot/fireball.gd`, `godot/effects.gd` — projectile and particle/lightning/meteor/beam effects.
+- `godot/hud.gd` — health/energy bars, compact power icons, rounds, title and game-over screens.
 
 ## Build and serve
 
@@ -27,7 +27,11 @@ The export still succeeds when a script fails to parse, which silently yields a 
 
 ## Gameplay
 
-Player: A/D move, W jump, S block, J punch, K kick, Shift dash, Q fireball (30 energy), E thunder (45), F meteor storm (100). Energy regenerates over time and on landing hits. Endless waves: each enemy is tougher, the player heals 30 between waves.
+Solo waves: player 1 fights endless rivals, one boss every fifth wave (bigger, purple, crowned, knockback resistant). 2-player versus: best of three rounds on one keyboard.
+
+Powers (both players): Q/`;` fireball (30), E/`'` thunder (45), R/`[` shield (35), X/`]` laser (60), F/`\` meteor storm (ultimate, full bar). Energy regenerates over time and on landing hits.
+
+P1: A/D move, W jump, S block, J punch, K kick, Shift dash. P2: arrows, `.` punch, `/` kick, `,` dash, plus numpad 1-7 and 0 for attacks and powers.
 
 ## Notes
 

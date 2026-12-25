@@ -7,6 +7,7 @@ var rings: Array = []
 var texts: Array = []
 var meteors: Array = []
 var telegraphs: Array = []
+var beams: Array = []
 
 
 func _process(delta: float) -> void:
@@ -39,6 +40,10 @@ func _process(delta: float) -> void:
 	for g in telegraphs:
 		g.t -= delta
 	telegraphs = telegraphs.filter(func(g: Dictionary) -> bool: return g.t > 0.0)
+
+	for bm in beams:
+		bm.t -= delta
+	beams = beams.filter(func(bm: Dictionary) -> bool: return bm.t > 0.0)
 
 	queue_redraw()
 
@@ -81,6 +86,16 @@ func _draw() -> void:
 		draw_polyline(pts, Color(0.55, 0.75, 1.0, 0.35 * a), 14.0, true)
 		draw_polyline(pts, Color(0.75, 0.9, 1.0, 0.85 * a), 6.0, true)
 		draw_polyline(pts, Color(1.0, 1.0, 1.0, a), 2.5, true)
+
+	for bm in beams:
+		var ba: float = clampf(bm.t / bm.max, 0.0, 1.0)
+		var w: float = bm.width * (0.55 + ba * 0.45)
+		var c: Color = bm.col
+		draw_line(bm.a, bm.b, Color(c.r, c.g, c.b, 0.28 * ba), w * 2.6, true)
+		draw_line(bm.a, bm.b, Color(c.r, c.g, c.b, 0.75 * ba), w * 1.3, true)
+		draw_line(bm.a, bm.b, Color(1.0, 1.0, 1.0, ba), w * 0.45, true)
+		draw_circle(bm.a, w * 1.5 * ba + 4.0, Color(1.0, 1.0, 1.0, 0.8 * ba))
+		draw_circle(bm.b, w * 1.9 * ba + 6.0, Color(c.r, c.g, c.b, 0.5 * ba))
 
 	for t in texts:
 		var a: float = clampf(t.t / t.max, 0.0, 1.0)
@@ -132,6 +147,14 @@ func spawn_bolt(x: float, col: Color) -> void:
 
 func spawn_telegraph(pos: Vector2, radius: float, delay: float) -> void:
 	telegraphs.append({"pos": pos, "r": radius, "t": delay, "max": delay})
+
+
+func spawn_beam(a: Vector2, b: Vector2, col: Color, life: float, width: float) -> void:
+	beams.append({"a": a, "b": b, "col": col, "t": life, "max": life, "width": width})
+	var steps := int(a.distance_to(b) / 26.0)
+	for i in steps:
+		var p: Vector2 = a.lerp(b, float(i) / float(maxi(steps, 1)))
+		spawn_particle(p, Vector2(randf_range(-60.0, 60.0), randf_range(-90.0, 90.0)), col, randf_range(0.15, 0.35), randf_range(2.0, 4.0))
 
 
 func spawn_meteor(x: float, delay: float) -> void:

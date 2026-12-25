@@ -25,8 +25,13 @@ const KICK := {
 var game: Node
 var opponent: Fighter
 var is_player := false
+var is_main := false
+var act := "p_"
 var tint := Color(0.35, 0.9, 1.0)
 var frozen := true
+var is_boss := false
+var body_scale := 1.0
+var kb_resist := 1.0
 
 var hp := MAX_HP
 var max_hp := MAX_HP
@@ -51,6 +56,9 @@ var atk_hit := false
 var dash_cd := 0.0
 var fire_cd := 0.0
 var thunder_cd := 0.0
+var laser_cd := 0.0
+var shield_t := 0.0
+var shield_hp := 0.0
 var cast_t := 0.0
 
 var walk_phase := 0.0
@@ -87,7 +95,8 @@ func setup(g: Node, player: bool, col: Color) -> void:
 
 
 func hit_rect() -> Rect2:
-	return Rect2(position + Vector2(-20.0, -108.0), Vector2(40.0, 110.0))
+	var s := body_scale
+	return Rect2(position + Vector2(-20.0, -108.0) * s, Vector2(40.0, 110.0) * s)
 
 
 func _physics_process(delta: float) -> void:
@@ -96,6 +105,10 @@ func _physics_process(delta: float) -> void:
 	dash_cd = maxf(0.0, dash_cd - delta)
 	fire_cd = maxf(0.0, fire_cd - delta)
 	thunder_cd = maxf(0.0, thunder_cd - delta)
+	laser_cd = maxf(0.0, laser_cd - delta)
+	shield_t = maxf(0.0, shield_t - delta)
+	if shield_t <= 0.0:
+		shield_hp = 0.0
 	flash = maxf(0.0, flash - delta * 4.0)
 	ai_atk_cd = maxf(0.0, ai_atk_cd - delta)
 
@@ -186,9 +199,9 @@ func _player_input(delta: float) -> void:
 	if state == St.DASH:
 		return
 	var mv := 0.0
-	if Input.is_action_pressed("p_left"):
+	if Input.is_action_pressed(act + "left"):
 		mv -= 1.0
-	if Input.is_action_pressed("p_right"):
+	if Input.is_action_pressed(act + "right"):
 		mv += 1.0
 
 	if state == St.ATTACK or state == St.CAST:
@@ -198,28 +211,32 @@ func _player_input(delta: float) -> void:
 	if mv != 0.0:
 		facing = mv
 
-	if Input.is_action_just_pressed("p_dash") and dash_cd <= 0.0:
+	if Input.is_action_just_pressed(act + "dash") and dash_cd <= 0.0:
 		_start_dash(0.0)
 		return
-	if Input.is_action_just_pressed("p_punch"):
+	if Input.is_action_just_pressed(act + "punch"):
 		_start_attack("punch")
 		return
-	if Input.is_action_just_pressed("p_kick"):
+	if Input.is_action_just_pressed(act + "kick"):
 		_start_attack("kick")
 		return
-	if Input.is_action_just_pressed("p_fire") and _cast_fire():
+	if Input.is_action_just_pressed(act + "fire") and _cast_fire():
 		return
-	if Input.is_action_just_pressed("p_thunder") and _cast_thunder():
+	if Input.is_action_just_pressed(act + "thunder") and _cast_thunder():
 		return
-	if Input.is_action_just_pressed("p_ult") and _cast_ult():
+	if Input.is_action_just_pressed(act + "shield") and _cast_shield():
 		return
-	if Input.is_action_just_pressed("p_jump") and on_ground:
+	if Input.is_action_just_pressed(act + "laser") and _cast_laser():
+		return
+	if Input.is_action_just_pressed(act + "ult") and _cast_ult():
+		return
+	if Input.is_action_just_pressed(act + "jump") and on_ground:
 		vel.y = JUMP_V
 		on_ground = false
 		if state == St.IDLE or state == St.RUN:
 			state = St.JUMP
 
-	if Input.is_action_pressed("p_block") and on_ground:
+	if Input.is_action_pressed(act + "block") and on_ground:
 		if state != St.BLOCK:
 			state = St.BLOCK
 			state_t = 0.0
@@ -280,6 +297,12 @@ func _ai_input(delta: float) -> void:
 			return
 		if dist > 120.0 and thunder_cd <= 0.0 and energy >= 45.0 and randf() < 0.3 * aggression:
 			_cast_thunder()
+			return
+		if shield_t <= 0.0 and energy >= 35.0 and hp < max_hp * 0.55 and randf() < 0.25 * aggression:
+			_cast_shield()
+			return
+		if dist > 250.0 and laser_cd <= 0.0 and energy >= 60.0 and randf() < 0.3 * aggression:
+			_cast_laser()
 			return
 		if can_ult and energy >= 100.0 and randf() < 0.3:
 			_cast_ult()
@@ -343,10 +366,10 @@ func _start_attack(name: String) -> void:
 
 func _do_attack_hit() -> void:
 	atk_hit = true
-	var reach: float = float(atk.reach)
+	var reach: float = float(atk.reach) * body_scale
 	var x0: float = position.x + facing * 10.0
 	var x1: float = position.x + facing * reach
-	var rect := Rect2(Vector2(minf(x0, x1), position.y - 104.0), Vector2(absf(x1 - x0), 78.0))
+	var rect := Rect2(Vector2(minf(x0, x1), position.y - 104.0 * body_scale), Vector2(absf(x1 - x0), 78.0 * body_scale))
 	if opponent != null and opponent.state != St.DEAD and rect.intersects(opponent.hit_rect()):
 		var dmg: float = float(atk.dmg) * dmg_scale
 		opponent.take_hit(dmg, position, float(atk.kb), float(atk.stun), String(atk.name))
@@ -381,6 +404,31 @@ func _cast_thunder() -> bool:
 	return true
 
 
+func _cast_shield() -> bool:
+	if shield_t > 0.0 or energy < 35.0:
+		return false
+	energy -= 35.0
+	shield_t = 3.2
+	shield_hp = 70.0 * body_scale
+	state = St.CAST
+	state_t = 0.0
+	cast_t = 0.28
+	game.effects.spawn_ring(position + Vector2(0.0, -56.0), 74.0, Color(0.5, 0.95, 1.0), 0.35)
+	return true
+
+
+func _cast_laser() -> bool:
+	if laser_cd > 0.0 or energy < 60.0:
+		return false
+	energy -= 60.0
+	laser_cd = 3.6
+	state = St.CAST
+	state_t = 0.0
+	cast_t = 0.5
+	game.schedule_laser(self, 0.32)
+	return true
+
+
 func _cast_ult() -> bool:
 	if energy < 100.0:
 		return false
@@ -399,6 +447,16 @@ func take_hit(dmg: float, from_pos: Vector2, kb: float, stun_time: float, kind: 
 	if dir == 0.0:
 		dir = 1.0
 	var in_front := signf(from_pos.x - position.x) == facing
+	if shield_t > 0.0 and shield_hp > 0.0:
+		var absorbed: float = minf(shield_hp, dmg)
+		shield_hp -= absorbed
+		dmg -= absorbed
+		game.effects.spawn_ring(position + Vector2(0.0, -56.0), 56.0, Color(0.55, 0.95, 1.0), 0.22)
+		if dmg <= 0.0:
+			iframe = 0.1
+			flash = 0.5
+			game.effects.spawn_text(position + Vector2(0.0, -126.0), "SHIELD", Color(0.55, 0.95, 1.0), 16)
+			return
 	if state == St.BLOCK and in_front:
 		dmg *= 0.12
 		kb *= 0.3
@@ -408,8 +466,8 @@ func take_hit(dmg: float, from_pos: Vector2, kb: float, stun_time: float, kind: 
 	hp -= dmg
 	iframe = 0.13
 	flash = 1.0
-	vel.x = dir * kb
-	if kb > 320.0:
+	vel.x = dir * kb * kb_resist
+	if kb > 320.0 and kb_resist > 0.6:
 		vel.y = -240.0
 	stun = maxf(stun, stun_time)
 	state = St.HURT
@@ -573,7 +631,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0.0, GROUND_Y - position.y), 0.0, Vector2(1.0, 0.28))
 	draw_circle(Vector2.ZERO, 26.0 * (1.0 - air * 0.45), Color(0, 0, 0, 0.30 * (1.0 - air * 0.5)))
 
-	draw_set_transform(Vector2(0.0, -bob), 0.0, Vector2(facing, 1.0))
+	draw_set_transform(Vector2(0.0, -bob), 0.0, Vector2(facing * body_scale, body_scale))
 
 	if energy >= 99.5 and state != St.DEAD:
 		var pl := 0.5 + 0.5 * sin(anim_t * 7.0)
@@ -607,6 +665,16 @@ func _draw() -> void:
 		var eye := Color(1, 1, 1, alpha * 0.9)
 		draw_circle(head + Vector2(3.4, -3.2), 1.35, eye)
 		draw_circle(head + Vector2(8.4, -3.2), 1.35, eye)
+		if is_boss:
+			var crown := Color(1.0, 0.85, 0.3, alpha)
+			for i in 3:
+				var bx: float = -8.0 + float(i) * 8.0
+				var tri := PackedVector2Array([
+					head + Vector2(bx - 4.5, -9.0),
+					head + Vector2(bx, -20.0),
+					head + Vector2(bx + 4.5, -9.0),
+				])
+				draw_colored_polygon(tri, crown)
 
 	# front leg
 	var f_knee := hip + _dir(l_f1) * 28.0
@@ -623,5 +691,11 @@ func _draw() -> void:
 		var c := Color(tint.r, tint.g, tint.b, 0.5 + pl2 * 0.5)
 		draw_circle(f_hand, 9.0 + pl2 * 4.0, Color(c.r, c.g, c.b, 0.35))
 		draw_circle(f_hand, 4.5, Color(1, 1, 1, 0.95))
+
+		if shield_t > 0.0:
+			var sp := 0.5 + 0.5 * sin(anim_t * 11.0)
+			var strength: float = clampf(shield_hp / (70.0 * body_scale), 0.0, 1.0)
+			draw_circle(Vector2(0, -56), 54.0, Color(0.45, 0.9, 1.0, 0.10 + 0.10 * sp))
+			draw_arc(Vector2(0, -56), 54.0, 0.0, TAU, 36, Color(0.55, 0.95, 1.0, 0.25 + 0.45 * strength), 2.5, true)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

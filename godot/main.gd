@@ -4,11 +4,16 @@ const VIEW_W := 800.0
 const VIEW_H := 600.0
 const GROUND_Y := 520.0
 
-enum Phase {TITLE, COUNTDOWN, FIGHT, WAVE_CLEAR, GAME_OVER}
+enum Mode {SOLO, VERSUS}
+enum Phase {TITLE, COUNTDOWN, FIGHT, ROUND_END, GAME_OVER}
 
-var phase: int = Phase.TITLE
+var mode := Mode.SOLO
+var phase := Phase.TITLE
 var phase_t := 0.0
 var wave := 1
+var round_num := 1
+var rounds := [0, 0]
+var match_winner := 0
 var score := 0
 var best := 0
 var combo := 0
@@ -25,6 +30,7 @@ var enemy: Fighter
 var projectiles: Array[Fireball] = []
 var pending_thunder: Array[Dictionary] = []
 var pending_meteor: Array[Dictionary] = []
+var pending_lasers: Array[Dictionary] = []
 var stars: Array[Vector2] = []
 var buildings: Array[Rect2] = []
 
@@ -67,17 +73,32 @@ func _ready() -> void:
 
 func _setup_input() -> void:
 	var map := {
-		"p_start": [KEY_SPACE, KEY_ENTER],
-		"p_left": [KEY_A, KEY_LEFT],
-		"p_right": [KEY_D, KEY_RIGHT],
-		"p_jump": [KEY_W, KEY_UP],
-		"p_block": [KEY_S, KEY_DOWN],
+		"p_solo": [KEY_SPACE, KEY_ENTER, KEY_1],
+		"p_vs": [KEY_2],
+		"p_left": [KEY_A],
+		"p_right": [KEY_D],
+		"p_jump": [KEY_W],
+		"p_block": [KEY_S],
 		"p_punch": [KEY_J],
 		"p_kick": [KEY_K],
 		"p_dash": [KEY_SHIFT],
 		"p_fire": [KEY_Q],
 		"p_thunder": [KEY_E],
+		"p_shield": [KEY_R],
+		"p_laser": [KEY_X],
 		"p_ult": [KEY_F],
+		"p2_left": [KEY_LEFT],
+		"p2_right": [KEY_RIGHT],
+		"p2_jump": [KEY_UP],
+		"p2_block": [KEY_DOWN],
+		"p2_punch": [KEY_PERIOD, KEY_KP_1],
+		"p2_kick": [KEY_SLASH, KEY_KP_2],
+		"p2_dash": [KEY_COMMA, KEY_KP_3],
+		"p2_fire": [KEY_SEMICOLON, KEY_KP_4],
+		"p2_thunder": [KEY_APOSTROPHE, KEY_KP_5],
+		"p2_shield": [KEY_BRACKETLEFT, KEY_KP_6],
+		"p2_laser": [KEY_BRACKETRIGHT, KEY_KP_7],
+		"p2_ult": [KEY_BACKSLASH, KEY_KP_0],
 	}
 	for action in map:
 		if not InputMap.has_action(action):
@@ -98,37 +119,52 @@ func _process(delta: float) -> void:
 		if comboT <= 0.0:
 			combo = 0
 
-	if Input.is_action_just_pressed("p_start"):
-		_advance()
+	if phase == Phase.TITLE or phase == Phase.GAME_OVER:
+		if Input.is_action_just_pressed("p_vs"):
+			start_game(Mode.VERSUS)
+		elif Input.is_action_just_pressed("p_solo"):
+			start_game(Mode.SOLO)
 
 	match phase:
 		Phase.COUNTDOWN:
-			if phase_t >= 2.4:
+			if phase_t >= 2.2:
 				phase = Phase.FIGHT
 				phase_t = 0.0
 				_set_frozen(false)
 		Phase.FIGHT:
 			_update_fight(delta)
-		Phase.WAVE_CLEAR:
-			if phase_t >= 2.0:
-				_next_wave()
+		Phase.ROUND_END:
+			if phase_t >= (1.5 if mode == Mode.VERSUS else 2.0):
+				if mode == Mode.SOLO:
+					wave += 1
+					_begin_wave()
+				else:
+					round_num += 1
+					_begin_round()
 		Phase.GAME_OVER:
 			pass
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_advance()
+		if phase == Phase.TITLE:
+			if Hud.BTN_SOLO.has_point(event.position):
+				start_game(Mode.SOLO)
+			elif Hud.BTN_VS.has_point(event.position):
+				start_game(Mode.VERSUS)
+			else:
+				start_game(mode)
+		elif phase == Phase.GAME_OVER:
+			start_game(mode)
 
 
-func _advance() -> void:
-	if phase == Phase.TITLE or phase == Phase.GAME_OVER:
-		start_game()
-
-
-func start_game() -> void:
-	wave = 1
+func start_game(m: int) -> void:
+	mode = m
 	score = 0
+	wave = 1
+	round_num = 1
+	rounds = [0, 0]
+	match_winner = 0
 	combo = 0
 	comboT = 0.0
 	for p in projectiles:
@@ -137,12 +173,18 @@ func start_game() -> void:
 	projectiles.clear()
 	pending_thunder.clear()
 	pending_meteor.clear()
+	pending_lasers.clear()
 	effects.clear_all()
-	if player != null and is_instance_valid(player):
-		player.queue_free()
+	for f in [player, enemy]:
+		if f != null and is_instance_valid(f):
+			f.queue_free()
 	player = null
 	enemy = null
-	_begin_wave()
+
+	if mode == Mode.SOLO:
+		_begin_wave()
+	else:
+		_begin_round()
 
 
 func _begin_wave() -> void:
@@ -150,7 +192,7 @@ func _begin_wave() -> void:
 		enemy.queue_free()
 	if player == null or not is_instance_valid(player):
 		player = _make_fighter(true, Vector2(180.0, GROUND_Y), Color(0.35, 0.9, 1.0))
-		player.hp = player.max_hp
+		player.is_main = true
 		player.energy = 60.0
 	else:
 		player.position = Vector2(180.0, GROUND_Y)
@@ -159,14 +201,54 @@ func _begin_wave() -> void:
 		player.hp = minf(player.max_hp, player.hp + 30.0)
 		player.energy = maxf(player.energy, 75.0)
 
-	enemy = _make_fighter(false, Vector2(620.0, GROUND_Y), Color(1.0, 0.42, 0.4))
-	enemy.max_hp = 90.0 + 30.0 * float(wave - 1)
-	enemy.hp = enemy.max_hp
-	enemy.dmg_scale = 0.8 + 0.09 * float(wave - 1)
-	enemy.en_regen = 8.0
-	enemy.can_ult = wave >= 2
-	enemy.aggression = minf(1.6, 0.78 + 0.08 * float(wave))
+	var boss: bool = wave % 5 == 0
+	var ecol := Color(1.0, 0.42, 0.4)
+	if boss:
+		ecol = Color(0.82, 0.5, 1.0)
+	enemy = _make_fighter(false, Vector2(620.0, GROUND_Y), ecol)
 
+	if boss:
+		var tier := int(wave / 5)
+		enemy.is_boss = true
+		enemy.body_scale = 1.3
+		enemy.kb_resist = 0.45
+		enemy.max_hp = 230.0 + 60.0 * float(tier - 1)
+		enemy.dmg_scale = 0.9 + 0.12 * float(tier - 1)
+		enemy.aggression = minf(1.6, 1.0 + 0.08 * float(tier))
+		enemy.en_regen = 9.0
+		enemy.can_ult = true
+	else:
+		enemy.max_hp = 90.0 + 30.0 * float(wave - 1)
+		enemy.dmg_scale = 0.8 + 0.09 * float(wave - 1)
+		enemy.en_regen = 8.0
+		enemy.aggression = minf(1.6, 0.78 + 0.08 * float(wave))
+		enemy.can_ult = wave >= 2
+
+	enemy.hp = enemy.max_hp
+	player.opponent = enemy
+	enemy.opponent = player
+
+	if boss:
+		effects.spawn_burst(enemy.position + Vector2(0.0, -80.0), ecol, 30, 420.0)
+		effects.spawn_ring(enemy.position + Vector2(0.0, -70.0), 130.0, ecol, 0.7)
+		shake_add(12.0)
+
+	phase = Phase.COUNTDOWN
+	phase_t = 0.0
+	_set_frozen(true)
+
+
+func _begin_round() -> void:
+	for f in [player, enemy]:
+		if f != null and is_instance_valid(f):
+			f.queue_free()
+	player = _make_fighter(true, Vector2(200.0, GROUND_Y), Color(0.35, 0.9, 1.0))
+	player.is_main = true
+	enemy = _make_fighter(true, Vector2(600.0, GROUND_Y), Color(1.0, 0.45, 0.85))
+	enemy.act = "p2_"
+	enemy.is_main = false
+	player.energy = 50.0
+	enemy.energy = 50.0
 	player.opponent = enemy
 	enemy.opponent = player
 
@@ -185,15 +267,9 @@ func _make_fighter(is_p: bool, pos: Vector2, col: Color) -> Fighter:
 
 
 func _set_frozen(v: bool) -> void:
-	if player != null and is_instance_valid(player):
-		player.frozen = v
-	if enemy != null and is_instance_valid(enemy):
-		enemy.frozen = v
-
-
-func _next_wave() -> void:
-	wave += 1
-	_begin_wave()
+	for f in [player, enemy]:
+		if f != null and is_instance_valid(f):
+			f.frozen = v
 
 
 func _update_fight(delta: float) -> void:
@@ -208,6 +284,12 @@ func _update_fight(delta: float) -> void:
 		if e.t <= 0.0:
 			pending_meteor.erase(e)
 			_do_meteor(e)
+
+	for e in pending_lasers.duplicate():
+		e.t -= delta
+		if e.t <= 0.0:
+			pending_lasers.erase(e)
+			_do_laser(e)
 
 	for p in projectiles.duplicate():
 		if not is_instance_valid(p):
@@ -242,6 +324,25 @@ func _do_meteor(e: Dictionary) -> void:
 			on_hit(e.caster, float(e.dmg))
 
 
+func _do_laser(e: Dictionary) -> void:
+	var c: Fighter = e.caster
+	if c == null or not is_instance_valid(c) or c.state == Fighter.St.DEAD:
+		return
+	var y: float = c.position.y - 76.0 * c.body_scale
+	var a := Vector2(c.position.x + c.facing * 18.0, y)
+	var b := Vector2(0.0 if c.facing < 0.0 else VIEW_W, y)
+	effects.spawn_beam(a, b, c.tint.lightened(0.3), 0.34, 9.0)
+	shake_add(10.0)
+	var v: Fighter = c.opponent
+	if v != null and is_instance_valid(v) and v.state != Fighter.St.DEAD:
+		var ahead: bool = (v.position.x - c.position.x) * c.facing > 0.0
+		var vert: float = absf((v.position.y - 60.0 * v.body_scale) - y)
+		if ahead and vert < 74.0:
+			var dmg: float = 24.0 * c.dmg_scale
+			v.take_hit(dmg, c.position, 330.0, 0.38, "laser")
+			on_hit(c, dmg)
+
+
 func spawn_fireball(shooter: Fighter, from: Vector2, dir: float) -> void:
 	var fb := Fireball.new()
 	fb.game = self
@@ -263,6 +364,11 @@ func schedule_thunder(caster: Fighter, target: Fighter, delay: float) -> void:
 	pending_thunder.append({"t": delay, "x": x, "victim": target, "dmg": 20.0 * caster.dmg_scale, "caster": caster})
 
 
+func schedule_laser(caster: Fighter, delay: float) -> void:
+	pending_lasers.append({"t": delay, "caster": caster})
+	effects.spawn_text(caster.position + Vector2(0.0, -130.0), "CHARGING", Color(1.0, 0.5, 0.4), 16)
+
+
 func cast_ultimate(caster: Fighter) -> void:
 	shake_add(12.0)
 	effects.spawn_burst(caster.position + Vector2(0.0, -70.0), caster.tint, 34, 460.0)
@@ -276,12 +382,14 @@ func cast_ultimate(caster: Fighter) -> void:
 
 
 func on_hit(attacker: Fighter, dmg: float) -> void:
-	if attacker != null and is_instance_valid(attacker) and attacker.is_player:
-		combo += 1
-		comboT = 2.4
+	if attacker == null or not is_instance_valid(attacker) or not attacker.is_main:
+		return
+	combo += 1
+	comboT = 2.4
+	if mode == Mode.SOLO:
 		score += int(dmg * 3.0)
-		if combo >= 2:
-			effects.spawn_text(attacker.position + Vector2(0.0, -170.0), "x%d" % combo, Color(1.0, 0.9, 0.35), 22)
+	if combo >= 2:
+		effects.spawn_text(attacker.position + Vector2(0.0, -170.0), "x%d" % combo, Color(1.0, 0.9, 0.35), 22)
 
 
 func shake_add(v: float) -> void:
@@ -291,8 +399,22 @@ func shake_add(v: float) -> void:
 func _on_fighter_died(f: Fighter) -> void:
 	if phase != Phase.FIGHT:
 		return
+
+	if mode == Mode.VERSUS:
+		var winner := 1 if f == enemy else 2
+		rounds[winner - 1] += 1
+		combo = 0
+		_set_frozen(true)
+		phase_t = 0.0
+		if int(rounds[winner - 1]) >= 2:
+			match_winner = winner
+			phase = Phase.GAME_OVER
+		else:
+			phase = Phase.ROUND_END
+		return
+
 	if f == enemy:
-		phase = Phase.WAVE_CLEAR
+		phase = Phase.ROUND_END
 		phase_t = 0.0
 		score += 250 + wave * 50
 		combo = 0
