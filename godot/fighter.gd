@@ -12,6 +12,7 @@ const GROUND_Y := 520.0
 const MAX_HP := 100.0
 const MAX_EN := 100.0
 const EN_REGEN := 10.0
+const MAX_WEAPON_LVL := 5
 
 const PUNCH := {
 	"name": "punch", "windup": 0.06, "active": 0.07, "recover": 0.12,
@@ -38,6 +39,7 @@ var max_hp := MAX_HP
 var energy := 45.0
 var dmg_scale := 1.0
 var weapon := ""
+var weapon_lvl := 1
 var aggression := 1.0
 var en_regen := EN_REGEN
 
@@ -371,7 +373,7 @@ func _attack_profile(name: String) -> Dictionary:
 	var heavy: bool = name == "kick"
 	match weapon:
 		"sword":
-			return {
+			return _scale_profile({
 				"name": "slash", "kind": "sword",
 				"windup": 0.14 if not heavy else 0.24,
 				"active": 0.10 if not heavy else 0.12,
@@ -379,9 +381,9 @@ func _attack_profile(name: String) -> Dictionary:
 				"dmg": 16.0 if not heavy else 26.0,
 				"reach": 104.0, "kb": 360.0 if not heavy else 520.0,
 				"stun": 0.26 if not heavy else 0.42, "energy": 8.0,
-			}
+			})
 		"spear":
-			return {
+			return _scale_profile({
 				"name": "thrust", "kind": "spear",
 				"windup": 0.17 if not heavy else 0.30,
 				"active": 0.09 if not heavy else 0.11,
@@ -389,17 +391,27 @@ func _attack_profile(name: String) -> Dictionary:
 				"dmg": 15.0 if not heavy else 24.0,
 				"reach": 172.0, "kb": 330.0 if not heavy else 470.0,
 				"stun": 0.26 if not heavy else 0.40, "energy": 8.0,
-			}
+			})
 		"bow":
-			return {
+			return _scale_profile({
 				"name": "bow", "kind": "bow",
 				"windup": 0.20 if not heavy else 0.34,
 				"active": 0.05, "recover": 0.16 if not heavy else 0.24,
 				"dmg": 9.0 if not heavy else 17.0,
 				"reach": 20.0, "kb": 200.0 if not heavy else 330.0,
 				"stun": 0.16 if not heavy else 0.26, "energy": 6.0,
-			}
-	return KICK if heavy else PUNCH
+			})
+	return _scale_profile((KICK if heavy else PUNCH).duplicate())
+
+
+func _scale_profile(p: Dictionary) -> Dictionary:
+	var lv := float(weapon_lvl - 1)
+	if lv <= 0.0:
+		return p
+	p.dmg = float(p.dmg) * (1.0 + 0.22 * lv)
+	p.reach = float(p.reach) * (1.0 + 0.07 * lv)
+	p.windup = float(p.windup) * (1.0 - 0.06 * lv)
+	return p
 
 
 func _do_attack_hit() -> void:
@@ -640,6 +652,17 @@ func _limb(pts: Array[Vector2], col: Color, w: float) -> void:
 		draw_circle(p, w * 0.5, col)
 
 
+func _draw_weapon_aura(hand: Vector2) -> void:
+	var lv := float(weapon_lvl - 1)
+	var pulse := 0.5 + 0.5 * sin(anim_t * 6.0)
+	draw_circle(hand, 6.0 + 2.0 * lv, Color(1.0, 0.82, 0.35, 0.04 + 0.03 * lv + 0.03 * pulse))
+	draw_arc(hand, 15.0 + 2.5 * lv, 0.0, TAU, 22, Color(1.0, 0.85, 0.4, 0.10 + 0.05 * lv), 1.5, true)
+	for i in mini(int(lv), 4):
+		var ang := anim_t * 2.6 + float(i) * TAU / maxf(1.0, lv)
+		var r := 17.0 + 3.0 * sin(anim_t * 4.0 + float(i))
+		draw_circle(hand + Vector2.from_angle(ang) * r, 1.7, Color(1.0, 0.9, 0.5, 0.8))
+
+
 func _draw_weapon(hand: Vector2, col: Color) -> void:
 	var d := _dir(a_f2)
 	var perp := Vector2(-d.y, d.x)
@@ -762,6 +785,9 @@ func _draw() -> void:
 
 	if weapon != "":
 		_draw_weapon(f_hand, col)
+
+	if weapon_lvl > 1:
+		_draw_weapon_aura(f_hand)
 
 	if state == St.CAST:
 		var pl2 := 0.5 + 0.5 * sin(anim_t * 26.0)

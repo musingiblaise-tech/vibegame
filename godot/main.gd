@@ -11,6 +11,8 @@ var mode := Mode.SOLO
 var phase := Phase.TITLE
 var phase_t := 0.0
 var wave := 1
+var weapon_lvl := 1
+var upgrade_flash := 0.0
 var round_num := 1
 var rounds := [0, 0]
 var match_winner := 0
@@ -106,6 +108,8 @@ func _setup_input() -> void:
 
 func _process(delta: float) -> void:
 	phase_t += delta
+	if upgrade_flash > 0.0:
+		upgrade_flash = maxf(0.0, upgrade_flash - delta)
 	shake = maxf(0.0, shake - delta * 30.0)
 	cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
 
@@ -157,6 +161,7 @@ func start_game(m: int) -> void:
 	mode = m
 	score = 0
 	wave = 1
+	weapon_lvl = 1
 	round_num = 1
 	rounds = [0, 0]
 	match_winner = 0
@@ -228,6 +233,16 @@ func _begin_wave() -> void:
 	if pickups.is_empty():
 		_spawn_pickup(randf_range(330.0, 430.0))
 
+	if wave % 5 == 0 and wave > 1 and weapon_lvl < Fighter.MAX_WEAPON_LVL:
+		weapon_lvl += 1
+		var wcol := Color(1.0, 0.86, 0.4)
+		upgrade_flash = 3.0
+		effects.spawn_text(player.position + Vector2(0.0, -168.0), "WEAPON UPGRADE " + Hud.ROMAN[weapon_lvl - 1], wcol, 22)
+		effects.spawn_ring(player.position + Vector2(0.0, -70.0), 96.0, wcol, 0.6)
+		effects.spawn_burst(player.position + Vector2(0.0, -70.0), wcol, 26, 320.0)
+		shake_add(7.0)
+	player.weapon_lvl = weapon_lvl
+
 	phase = Phase.COUNTDOWN
 	phase_t = 0.0
 	_set_frozen(true)
@@ -244,6 +259,8 @@ func _begin_round() -> void:
 	enemy.is_main = false
 	player.energy = 50.0
 	enemy.energy = 50.0
+	player.weapon_lvl = 1
+	enemy.weapon_lvl = 1
 	player.opponent = enemy
 	enemy.opponent = player
 

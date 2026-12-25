@@ -7,6 +7,8 @@ enum Phase {TITLE, COUNTDOWN, FIGHT, ROUND_END, GAME_OVER}
 const BTN_SOLO := Rect2(170, 462, 200, 54)
 const BTN_VS := Rect2(430, 462, 200, 54)
 
+const ROMAN := ["I", "II", "III", "IV", "V"]
+
 const POWERS := [
 	{"kind": "fire", "cost": 30.0, "cdmax": 0.55, "col": Color(1.0, 0.6, 0.2), "key": "Q", "key2": ";"},
 	{"kind": "lightning", "cost": 45.0, "cdmax": 2.1, "col": Color(0.6, 0.82, 1.0), "key": "E", "key2": "'"},
@@ -75,6 +77,10 @@ func _draw() -> void:
 		_draw_power_row(game.enemy, true, true)
 	_draw_hint()
 
+	if game.upgrade_flash > 0.0:
+		var ua: float = clampf(game.upgrade_flash / 0.9, 0.0, 1.0)
+		_txt_c(150.0, "WEAPON UPGRADE " + ROMAN[mini(game.weapon_lvl, 5) - 1], 26, Color(1.0, 0.86, 0.4, ua))
+
 	if game.phase == Phase.COUNTDOWN:
 		var n := int(3.0 - floor(game.phase_t / 0.74))
 		n = clampi(n, 1, 3)
@@ -114,6 +120,8 @@ func _draw_bars() -> void:
 		var lbl := "PLAYER 1" if game.mode == Mode.VERSUS else "YOU"
 		_txt(Vector2(24, 74), lbl, 14, Color(0.75, 0.9, 1.0, 0.8))
 		_txt(Vector2(24, 93), _weapon_text(p), 13, _weapon_col(p))
+		if game.mode == Mode.SOLO:
+			_txt(Vector2(24, 111), _upgrade_text(game.wave, p.weapon_lvl), 11, Color(1.0, 0.88, 0.55, 0.6))
 	if e != null and is_instance_valid(e):
 		var frac2: float = e.hp / e.max_hp
 		_bar(Vector2(476, 22), Vector2(300, 18), frac2, Color(1.0, 0.35, 0.4) if not e.is_boss else Color(0.8, 0.4, 1.0), true)
@@ -124,7 +132,7 @@ func _draw_bars() -> void:
 
 	if game.mode == Mode.SOLO:
 		if e != null and is_instance_valid(e) and e.is_boss:
-			_txt_c(36.0, "WAVE %d  ·  BOSS" % game.wave, 20, Color(1.0, 0.8, 0.35))
+			_txt_c(36.0, "WAVE %d  ·  BOSS" % game.wave, 17, Color(1.0, 0.8, 0.35))
 		else:
 			_txt_c(38.0, "WAVE %d" % game.wave, 22, Color(1, 1, 1, 0.9))
 		_txt_c(60.0, "SCORE %d" % game.score, 16, Color(1.0, 0.9, 0.5, 0.85))
@@ -140,16 +148,26 @@ func _draw_bars() -> void:
 
 
 func _weapon_text(f: Fighter) -> String:
-	if f.weapon == "":
-		return "FISTS"
-	return String(Pickup.META[f.weapon].label)
+	var base := "FISTS" if f.weapon == "" else String(Pickup.META[f.weapon].label)
+	if f.weapon_lvl > 1:
+		return "%s %s" % [base, ROMAN[mini(f.weapon_lvl, 5) - 1]]
+	return base
 
 
 func _weapon_col(f: Fighter) -> Color:
-	if f.weapon == "":
-		return Color(1.0, 1.0, 1.0, 0.3)
-	var c: Color = Pickup.META[f.weapon].col
+	var c := Color(1.0, 1.0, 1.0, 0.3)
+	if f.weapon != "":
+		c = Pickup.META[f.weapon].col
+	if f.weapon_lvl > 1:
+		c = c.lerp(Color(1.0, 0.85, 0.4), 0.22 * float(f.weapon_lvl - 1))
 	return Color(c.r, c.g, c.b, 0.9)
+
+
+func _upgrade_text(wave: int, lvl: int) -> String:
+	if lvl >= Fighter.MAX_WEAPON_LVL:
+		return "WEAPON MAXED"
+	var next_wave: int = (int(wave / 5) + 1) * 5
+	return "UPGRADE ON WAVE %d" % next_wave
 
 
 func _draw_power_row(f: Fighter, right: bool, p2: bool) -> void:
@@ -285,7 +303,7 @@ func _draw_title() -> void:
 	_draw_title_button(BTN_SOLO, "SOLO WAVES", "SPACE / 1", Color(0.4, 0.95, 1.0))
 	_draw_title_button(BTN_VS, "TWO PLAYERS", "2", Color(1.0, 0.6, 0.9))
 	_txt_c(538.0, "Weapons drop in the arena: sword, spear, bow. Walk over one to grab it.", 15, Color(0.9, 0.85, 0.6, 0.8))
-	_txt_c(562.0, "Bosses every 5th wave. Hits and time fill your energy.", 15, Color(0.75, 0.85, 1.0, 0.7))
+	_txt_c(562.0, "Bosses and a weapon upgrade every 5th wave. Hits and time fill your energy.", 15, Color(0.75, 0.85, 1.0, 0.7))
 
 
 func _draw_title_button(r: Rect2, label: String, key: String, col: Color) -> void:

@@ -34,6 +34,8 @@ Powers (both players, three only): fireball (30 energy, travelling projectile), 
 
 Weapons: sword, spear and bow drop into the arena as floating pickups (one per solo wave, two per versus round, and the rival drops whatever it was holding when it dies). Walking over one replaces your fists; the same punch/kick keys then use the weapon. Sword is fast and strong at close range, spear thrusts from far away, bow fires arrows (light or heavy) with knockback. The AI shoots from range when it holds a bow.
 
+Weapon upgrades (solo only): the player's weapon level rises at waves 5, 10, 15 and 20, up to level V. Each level adds 22% damage, 7% reach and 6% shorter windup to whatever the player holds, fists included. Upgraded hands carry a gold aura, the HUD shows the roman numeral and the next upgrade wave, and a banner flashes when the level rises. Versus rounds always start at level I.
+
 P1: A/D move, W jump, S block, J punch, K kick, Shift dash, Q/E/R powers. P2: arrows, `.` punch, `/` kick, `,` dash, `;`/`'`/`[` powers, plus numpad 4/5/6 for the same three powers.
 
 ## Notes
