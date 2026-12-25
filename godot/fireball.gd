@@ -29,7 +29,8 @@ func tick(delta: float) -> bool:
 			game.effects.spawn_burst(position, col, 16, 300.0)
 			game.effects.spawn_ring(position, 46.0, col, 0.3)
 			game.shake_add(5.0)
-			game.on_hit(shooter, dmg)
+			if shooter != null and is_instance_valid(shooter):
+				game.on_hit(shooter, dmg)
 			return false
 
 	if position.x < 12.0 or position.x > 788.0 or position.y > 512.0 or life <= 0.0:

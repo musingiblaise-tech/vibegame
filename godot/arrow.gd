@@ -18,11 +18,12 @@ func tick(delta: float) -> bool:
 	var t: Fighter = null
 	if shooter != null and is_instance_valid(shooter):
 		t = shooter.opponent
-	if t != null and t.state != Fighter.St.DEAD and t.hit_rect().grow(6.0).has_point(position):
+	if t != null and is_instance_valid(t) and t.state != Fighter.St.DEAD and t.hit_rect().grow(6.0).has_point(position):
 		var from_pos: Vector2 = shooter.position if shooter != null and is_instance_valid(shooter) else position
 		t.take_hit(dmg, from_pos, kb, 0.2, "arrow")
 		game.effects.spawn_burst(position, Color(1.0, 0.9, 0.6), 10, 190.0)
-		game.on_hit(shooter, dmg)
+		if shooter != null and is_instance_valid(shooter):
+			game.on_hit(shooter, dmg)
 		game.shake_add(3.0)
 		return false
 

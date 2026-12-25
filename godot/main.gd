@@ -34,6 +34,8 @@ var best_combo := 0
 var dmg_dealt := 0.0
 var powers_used := 0
 
+const WebRecovery := preload("res://web_recovery.gd")
+
 var world: Node2D
 var actors: Node2D
 var effects: Effects
@@ -51,9 +53,11 @@ var buildings: Array[Rect2] = []
 
 func _ready() -> void:
 	randomize()
+	Engine.max_fps = 60
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
 	_load_settings()
+	WebRecovery.install()
 
 	audio = GameAudio.new()
 	add_child(audio)
@@ -513,7 +517,6 @@ func _collect_orb(f: Fighter, o: Orb) -> void:
 		effects.spawn_text(f.position + Vector2(0.0, -150.0), "+34 ENERGY", Color(0.55, 0.85, 1.0), 20)
 		sfx("energy")
 	effects.spawn_ring(f.position + Vector2(0.0, -60.0), 40.0, o.col(), 0.3)
-	orbs.erase(o)
 	o.queue_free()
 
 
@@ -531,7 +534,6 @@ func _pick_up(f: Fighter, pk: Pickup) -> void:
 	effects.spawn_text(f.position + Vector2(0.0, -152.0), pk.label() + "!", pk.tint(), 24)
 	effects.spawn_ring(pk.position + Vector2(0.0, -36.0), 44.0, pk.tint(), 0.35)
 	sfx("pickup")
-	pickups.erase(pk)
 	pk.queue_free()
 
 
@@ -557,36 +559,51 @@ func _update_fight(delta: float) -> void:
 			pending_lightning.erase(e)
 			_do_lightning(e)
 
-	for pk in pickups.duplicate():
+	var i := 0
+	while i < pickups.size():
+		var pk = pickups[i]
 		if not is_instance_valid(pk):
-			pickups.erase(pk)
+			pickups.remove_at(i)
 			continue
+		var taken := false
 		for f in [player, enemy]:
 			if f == null or not is_instance_valid(f) or f.state == Fighter.St.DEAD:
 				continue
 			if absf(f.position.x - pk.position.x) < 38.0 and absf(f.position.y - pk.position.y) < 96.0:
+				pickups.remove_at(i)
 				_pick_up(f, pk)
+				taken = true
 				break
+		if not taken:
+			i += 1
 
-	for o in orbs.duplicate():
+	i = 0
+	while i < orbs.size():
+		var o = orbs[i]
 		if not is_instance_valid(o):
-			orbs.erase(o)
+			orbs.remove_at(i)
 			continue
+		var grabbed := false
 		for f in [player, enemy]:
 			if f == null or not is_instance_valid(f) or f.state == Fighter.St.DEAD:
 				continue
 			if absf(f.position.x - o.position.x) < 34.0 and absf(f.position.y - o.position.y) < 90.0:
+				orbs.remove_at(i)
 				_collect_orb(f, o)
+				grabbed = true
 				break
+		if not grabbed:
+			i += 1
 
-	for p in projectiles.duplicate():
-		if not is_instance_valid(p):
-			projectiles.erase(p)
+	i = 0
+	while i < projectiles.size():
+		var p = projectiles[i]
+		if not is_instance_valid(p) or not p.tick(delta):
+			projectiles.remove_at(i)
+			if is_instance_valid(p):
+				p.queue_free()
 			continue
-		var alive: bool = p.tick(delta)
-		if not alive:
-			projectiles.erase(p)
-			p.queue_free()
+		i += 1
 
 
 func _do_lightning(e: Dictionary) -> void:
@@ -635,9 +652,10 @@ func spawn_arrow(shooter: Fighter, from: Vector2, dir: float, dmg: float, kb: fl
 	actors.add_child(ar)
 
 
-func on_hit(attacker: Fighter, dmg: float) -> void:
+func on_hit(attacker, dmg: float) -> void:
 	if attacker == null or not is_instance_valid(attacker) or not attacker.is_main:
 		return
+	var a: Fighter = attacker
 	combo += 1
 	comboT = 2.4
 	best_combo = maxi(best_combo, combo)
@@ -645,12 +663,13 @@ func on_hit(attacker: Fighter, dmg: float) -> void:
 	if mode == Mode.SOLO:
 		score += int(dmg * 3.0)
 	if combo >= 2:
-		effects.spawn_text(attacker.position + Vector2(0.0, -170.0), "x%d" % combo, Color(1.0, 0.9, 0.35), 22)
+		effects.spawn_text(a.position + Vector2(0.0, -170.0), "x%d" % combo, Color(1.0, 0.9, 0.35), 22)
 
 
-func on_power(caster: Fighter, kind: String) -> void:
-	if caster != null and is_instance_valid(caster) and caster.is_main:
-		powers_used += 1
+func on_power(caster, kind: String) -> void:
+	if caster == null or not is_instance_valid(caster) or not caster.is_main:
+		return
+	powers_used += 1
 
 
 func shake_add(v: float) -> void:

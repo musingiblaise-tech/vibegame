@@ -65,4 +65,5 @@ The export still succeeds when a script fails to parse, and a parse error only s
 ## Notes
 
 - Compatibility renderer, single-threaded web export and the 800x600 `canvas_items` stretch are required by the web player.
+- If the browser drops the WebGL context (GPU reset, low memory, many game tabs), the engine's blocking alert is replaced by a GRAPHICS RESTART overlay that reloads the page; see `godot/web_recovery.gd`. Two losses within 20 seconds change the overlay to a manual RELOAD with a hint, so it cannot fall into a reload loop.
 - `AGENTS.md` documents the code structure and the gameplay tuning rules.
