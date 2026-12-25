@@ -39,7 +39,6 @@ var energy := 45.0
 var dmg_scale := 1.0
 var aggression := 1.0
 var en_regen := EN_REGEN
-var can_ult := true
 
 var vel := Vector2.ZERO
 var facing := 1.0
@@ -55,10 +54,11 @@ var atk_hit := false
 
 var dash_cd := 0.0
 var fire_cd := 0.0
-var thunder_cd := 0.0
-var laser_cd := 0.0
-var shield_t := 0.0
-var shield_hp := 0.0
+var lightning_cd := 0.0
+var speed_t := 0.0
+var speed_cd := 0.0
+var ghosts: Array[Vector3] = []
+var ghost_t := 0.0
 var cast_t := 0.0
 
 var walk_phase := 0.0
@@ -104,11 +104,18 @@ func _physics_process(delta: float) -> void:
 	iframe = maxf(0.0, iframe - delta)
 	dash_cd = maxf(0.0, dash_cd - delta)
 	fire_cd = maxf(0.0, fire_cd - delta)
-	thunder_cd = maxf(0.0, thunder_cd - delta)
-	laser_cd = maxf(0.0, laser_cd - delta)
-	shield_t = maxf(0.0, shield_t - delta)
-	if shield_t <= 0.0:
-		shield_hp = 0.0
+	lightning_cd = maxf(0.0, lightning_cd - delta)
+	speed_cd = maxf(0.0, speed_cd - delta)
+	speed_t = maxf(0.0, speed_t - delta)
+	if speed_t > 0.0:
+		ghost_t -= delta
+		if ghost_t <= 0.0:
+			ghost_t = 0.05
+			ghosts.append(Vector3(position.x, position.y, 1.0))
+	for gi in range(ghosts.size() - 1, -1, -1):
+		ghosts[gi].z -= delta * 3.4
+		if ghosts[gi].z <= 0.0:
+			ghosts.remove_at(gi)
 	flash = maxf(0.0, flash - delta * 4.0)
 	ai_atk_cd = maxf(0.0, ai_atk_cd - delta)
 
@@ -146,7 +153,7 @@ func _physics_process(delta: float) -> void:
 	position += vel * delta
 	_ground_clamp()
 
-	state_t += delta
+	state_t += delta * (1.9 if speed_t > 0.0 else 1.0)
 	_tick_state(delta)
 	_animate(delta)
 	queue_redraw()
@@ -222,13 +229,9 @@ func _player_input(delta: float) -> void:
 		return
 	if Input.is_action_just_pressed(act + "fire") and _cast_fire():
 		return
-	if Input.is_action_just_pressed(act + "thunder") and _cast_thunder():
+	if Input.is_action_just_pressed(act + "lightning") and _cast_lightning():
 		return
-	if Input.is_action_just_pressed(act + "shield") and _cast_shield():
-		return
-	if Input.is_action_just_pressed(act + "laser") and _cast_laser():
-		return
-	if Input.is_action_just_pressed(act + "ult") and _cast_ult():
+	if Input.is_action_just_pressed(act + "speed") and _cast_speed():
 		return
 	if Input.is_action_just_pressed(act + "jump") and on_ground:
 		vel.y = JUMP_V
@@ -248,9 +251,9 @@ func _player_input(delta: float) -> void:
 	if not on_ground:
 		state = St.JUMP
 		if mv != 0.0:
-			vel.x = mv * WALK * 0.9
+			vel.x = mv * WALK * 0.9 * move_boost()
 	elif mv != 0.0:
-		vel.x = mv * WALK
+		vel.x = mv * WALK * move_boost()
 		state = St.RUN
 	else:
 		vel.x = move_toward(vel.x, 0.0, 2200.0 * delta)
@@ -295,17 +298,11 @@ func _ai_input(delta: float) -> void:
 		if dist > 165.0 and fire_cd <= 0.0 and energy >= 30.0 and randf() < 0.55:
 			_cast_fire()
 			return
-		if dist > 120.0 and thunder_cd <= 0.0 and energy >= 45.0 and randf() < 0.3 * aggression:
-			_cast_thunder()
+		if dist > 120.0 and lightning_cd <= 0.0 and energy >= 45.0 and randf() < 0.3 * aggression:
+			_cast_lightning()
 			return
-		if shield_t <= 0.0 and energy >= 35.0 and hp < max_hp * 0.55 and randf() < 0.25 * aggression:
-			_cast_shield()
-			return
-		if dist > 250.0 and laser_cd <= 0.0 and energy >= 60.0 and randf() < 0.3 * aggression:
-			_cast_laser()
-			return
-		if can_ult and energy >= 100.0 and randf() < 0.3:
-			_cast_ult()
+		if speed_cd <= 0.0 and speed_t <= 0.0 and energy >= 35.0 and randf() < 0.35 * aggression:
+			_cast_speed()
 			return
 
 		if dist < 92.0:
@@ -328,7 +325,7 @@ func _ai_input(delta: float) -> void:
 			return
 
 	state = St.IDLE if state == St.BLOCK else state
-	vel.x = ai_move * WALK * 0.95
+	vel.x = ai_move * WALK * 0.95 * move_boost()
 	if not on_ground:
 		state = St.JUMP
 	elif absf(vel.x) > 12.0:
@@ -392,52 +389,35 @@ func _cast_fire() -> bool:
 	return true
 
 
-func _cast_thunder() -> bool:
-	if thunder_cd > 0.0 or energy < 45.0:
+func _cast_lightning() -> bool:
+	if lightning_cd > 0.0 or energy < 45.0:
 		return false
 	energy -= 45.0
-	thunder_cd = 2.1
+	lightning_cd = 2.1
 	state = St.CAST
 	state_t = 0.0
 	cast_t = 0.42
-	game.schedule_thunder(self, opponent, 0.42)
+	game.schedule_lightning(self, opponent, 0.42)
 	return true
 
 
-func _cast_shield() -> bool:
-	if shield_t > 0.0 or energy < 35.0:
+func _cast_speed() -> bool:
+	if speed_cd > 0.0 or speed_t > 0.0 or energy < 35.0:
 		return false
 	energy -= 35.0
-	shield_t = 3.2
-	shield_hp = 70.0 * body_scale
-	state = St.CAST
+	speed_t = 2.6
+	speed_cd = 5.5
+	ghosts.clear()
+	dash_cd = 0.0
+	state = St.IDLE
 	state_t = 0.0
-	cast_t = 0.28
-	game.effects.spawn_ring(position + Vector2(0.0, -56.0), 74.0, Color(0.5, 0.95, 1.0), 0.35)
+	game.effects.spawn_ring(position + Vector2(0.0, -56.0), 86.0, Color(1.0, 0.95, 0.5), 0.35)
+	game.effects.spawn_text(position + Vector2(0.0, -142.0), "SUPER SPEED!", Color(1.0, 0.95, 0.45), 20)
 	return true
 
 
-func _cast_laser() -> bool:
-	if laser_cd > 0.0 or energy < 60.0:
-		return false
-	energy -= 60.0
-	laser_cd = 3.6
-	state = St.CAST
-	state_t = 0.0
-	cast_t = 0.5
-	game.schedule_laser(self, 0.32)
-	return true
-
-
-func _cast_ult() -> bool:
-	if energy < 100.0:
-		return false
-	energy = 0.0
-	state = St.CAST
-	state_t = 0.0
-	cast_t = 0.7
-	game.cast_ultimate(self)
-	return true
+func move_boost() -> float:
+	return 2.0 if speed_t > 0.0 else 1.0
 
 
 func take_hit(dmg: float, from_pos: Vector2, kb: float, stun_time: float, kind: String) -> void:
@@ -447,16 +427,6 @@ func take_hit(dmg: float, from_pos: Vector2, kb: float, stun_time: float, kind: 
 	if dir == 0.0:
 		dir = 1.0
 	var in_front := signf(from_pos.x - position.x) == facing
-	if shield_t > 0.0 and shield_hp > 0.0:
-		var absorbed: float = minf(shield_hp, dmg)
-		shield_hp -= absorbed
-		dmg -= absorbed
-		game.effects.spawn_ring(position + Vector2(0.0, -56.0), 56.0, Color(0.55, 0.95, 1.0), 0.22)
-		if dmg <= 0.0:
-			iframe = 0.1
-			flash = 0.5
-			game.effects.spawn_text(position + Vector2(0.0, -126.0), "SHIELD", Color(0.55, 0.95, 1.0), 16)
-			return
 	if state == St.BLOCK and in_front:
 		dmg *= 0.12
 		kb *= 0.3
@@ -621,6 +591,16 @@ func _draw() -> void:
 	var alpha := 1.0
 	if state == St.DEAD:
 		alpha = clampf(1.0 - (death_t - 1.4) * 0.8, 0.15, 1.0)
+	for g in ghosts:
+		var gp: Vector2 = Vector2(g.x, g.y) - position
+		var dl: float = gp.length()
+		if dl > 260.0 or dl < 16.0:
+			continue
+		var ga: float = clampf(g.z, 0.0, 1.0) * 0.22
+		var gc := Color(tint.r, tint.g, tint.b, ga)
+		draw_line(gp + Vector2(0.0, -18.0), gp + Vector2(0.0, -84.0), gc, 6.0)
+		draw_circle(gp + Vector2(0.0, -96.0), 9.0, gc)
+
 	var col := tint
 	if flash > 0.0:
 		col = tint.lerp(Color(1, 1, 1), minf(flash, 1.0))
@@ -633,10 +613,11 @@ func _draw() -> void:
 
 	draw_set_transform(Vector2(0.0, -bob), 0.0, Vector2(facing * body_scale, body_scale))
 
-	if energy >= 99.5 and state != St.DEAD:
-		var pl := 0.5 + 0.5 * sin(anim_t * 7.0)
-		draw_circle(Vector2(0, -56), 42.0 + pl * 6.0, Color(tint.r, tint.g, tint.b, 0.10 + pl * 0.10))
-		draw_arc(Vector2(0, -56), 46.0 + pl * 8.0, 0.0, TAU, 32, Color(tint.r, tint.g, tint.b, 0.35), 2.0, true)
+	if speed_t > 0.0 and state != St.DEAD:
+		var spd := 0.5 + 0.5 * sin(anim_t * 26.0)
+		draw_line(Vector2(-40, -62), Vector2(-8, -62), Color(1.0, 0.97, 0.6, 0.2 + 0.25 * spd), 3.0, true)
+		draw_line(Vector2(-34, -44), Vector2(-10, -44), Color(1.0, 0.97, 0.6, 0.12 + 0.18 * spd), 2.0, true)
+		draw_line(Vector2(-36, -80), Vector2(-12, -80), Color(1.0, 0.97, 0.6, 0.12 + 0.18 * spd), 2.0, true)
 
 	var hip := Vector2(0, -52)
 	var neck := hip + Vector2(lean, -34.0)
@@ -691,11 +672,5 @@ func _draw() -> void:
 		var c := Color(tint.r, tint.g, tint.b, 0.5 + pl2 * 0.5)
 		draw_circle(f_hand, 9.0 + pl2 * 4.0, Color(c.r, c.g, c.b, 0.35))
 		draw_circle(f_hand, 4.5, Color(1, 1, 1, 0.95))
-
-		if shield_t > 0.0:
-			var sp := 0.5 + 0.5 * sin(anim_t * 11.0)
-			var strength: float = clampf(shield_hp / (70.0 * body_scale), 0.0, 1.0)
-			draw_circle(Vector2(0, -56), 54.0, Color(0.45, 0.9, 1.0, 0.10 + 0.10 * sp))
-			draw_arc(Vector2(0, -56), 54.0, 0.0, TAU, 36, Color(0.55, 0.95, 1.0, 0.25 + 0.45 * strength), 2.5, true)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

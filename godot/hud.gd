@@ -9,10 +9,8 @@ const BTN_VS := Rect2(430, 462, 200, 54)
 
 const POWERS := [
 	{"kind": "fire", "cost": 30.0, "cdmax": 0.55, "col": Color(1.0, 0.6, 0.2), "key": "Q", "key2": ";"},
-	{"kind": "bolt", "cost": 45.0, "cdmax": 2.1, "col": Color(0.6, 0.82, 1.0), "key": "E", "key2": "'"},
-	{"kind": "shield", "cost": 35.0, "cdmax": 1.0, "col": Color(0.5, 0.95, 1.0), "key": "R", "key2": "["},
-	{"kind": "laser", "cost": 60.0, "cdmax": 3.6, "col": Color(1.0, 0.45, 0.3), "key": "X", "key2": "]"},
-	{"kind": "ult", "cost": 100.0, "cdmax": 1.0, "col": Color(1.0, 0.78, 0.25), "key": "F", "key2": "\\"},
+	{"kind": "lightning", "cost": 45.0, "cdmax": 2.1, "col": Color(0.6, 0.82, 1.0), "key": "E", "key2": "'"},
+	{"kind": "speed", "cost": 35.0, "cdmax": 5.5, "col": Color(1.0, 0.92, 0.45), "key": "R", "key2": "["},
 ]
 
 var game: Node
@@ -160,18 +158,12 @@ func _draw_power_box(pos: Vector2, it: Dictionary, f: Fighter, p2: bool) -> void
 		"fire":
 			cd = f.fire_cd
 			ready = f.energy >= cost and cd <= 0.0
-		"bolt":
-			cd = f.thunder_cd
+		"lightning":
+			cd = f.lightning_cd
 			ready = f.energy >= cost and cd <= 0.0
-		"shield":
-			if f.shield_t > 0.0:
-				cd = 1.0
-			ready = f.energy >= cost and f.shield_t <= 0.0
-		"laser":
-			cd = f.laser_cd
+		"speed":
+			cd = f.speed_cd
 			ready = f.energy >= cost and cd <= 0.0
-		"ult":
-			ready = f.energy >= 99.9
 
 	var col: Color = it.col
 	var ic := col
@@ -199,27 +191,23 @@ func _icon(kind: String, c: Vector2, col: Color) -> void:
 			draw_circle(c, 9.0, Color(col.r, col.g, col.b, col.a * 0.3))
 			draw_circle(c, 6.0, col)
 			draw_circle(c, 2.5, Color(1, 1, 1, col.a))
-		"bolt":
-			var pts := PackedVector2Array([
-				c + Vector2(-4, -9), c + Vector2(2, -1), c + Vector2(-2, 0), c + Vector2(4, 9),
-			])
-			draw_polyline(pts, col, 3.0, true)
-		"shield":
-			draw_arc(c, 8.0, 0.0, TAU, 24, col, 2.5, true)
-			draw_circle(c, 3.0, Color(col.r, col.g, col.b, col.a * 0.5))
-		"laser":
-			draw_line(c + Vector2(-9, 0), c + Vector2(9, 0), col, 4.0, true)
-			draw_circle(c + Vector2(9, 0), 3.0, Color(1, 1, 1, col.a))
-		"ult":
-			draw_circle(c + Vector2(1, 2), 6.0, col)
-			draw_line(c + Vector2(-2, -3), c + Vector2(-10, -10), Color(col.r, col.g, col.b, col.a * 0.7), 3.0, true)
+		"lightning":
+			draw_polyline(PackedVector2Array([
+				c + Vector2(-4, -9), c + Vector2(3, -1), c + Vector2(-2, 0), c + Vector2(4, 9),
+			]), col, 3.0, true)
+		"speed":
+			for i in 2:
+				var ox: float = -6.0 + float(i) * 7.0
+				draw_polyline(PackedVector2Array([
+					c + Vector2(ox - 3.0, -7), c + Vector2(ox + 3.0, 0), c + Vector2(ox - 3.0, 7),
+				]), col, 2.5, true)
 
 
 func _draw_hint() -> void:
 	if game.mode == Mode.SOLO:
-		_txt_c(596.0, "A/D move   W jump   S block   J punch   K kick   SHIFT dash      Q  E  R  X  F  =  powers", 12, Color(0.7, 0.8, 0.95, 0.7))
+		_txt_c(596.0, "A/D move   W jump   S block   J punch   K kick   SHIFT dash      Q fireball   E lightning   R super speed", 12, Color(0.7, 0.8, 0.95, 0.7))
 	else:
-		_txt_c(595.0, "P1  WASD · J punch · K kick · SHIFT dash · Q E R X F       P2  arrows · . punch · / kick · , dash · ; ' [ ] \\", 11, Color(0.8, 0.88, 1.0, 0.75))
+		_txt_c(595.0, "P1  WASD · J punch · K kick · SHIFT dash · Q E R        P2  arrows · . punch · / kick · , dash · ; ' [", 11, Color(0.8, 0.88, 1.0, 0.75))
 
 
 func _draw_game_over() -> void:
@@ -254,21 +242,22 @@ func _draw_title() -> void:
 		"S   block      SHIFT   dash",
 		"J   punch      K   kick",
 		"Q   FIREBALL      30",
-		"E   THUNDER       45",
-		"R   SHIELD        35",
-		"X   LASER BEAM    60",
-		"F   METEOR STORM  full",
+		"E   LIGHTNING     45",
+		"R   SUPER SPEED   35",
+		"",
+		"lightning strikes where you stand",
 	]
 	var p2 := [
 		"PLAYER 2",
 		"left right  move    up  jump",
 		"down  block       ,  dash",
 		".  punch        /  kick",
-		";  FIREBALL    '  THUNDER",
-		"[  SHIELD      ]  LASER",
-		"\\  METEOR STORM",
+		";  FIREBALL",
+		"'  LIGHTNING",
+		"[  SUPER SPEED",
 		"",
-		"numpad 1-7 and 0 also work",
+		"numpad 4 5 6 also work",
+		"speed doubles movement and attacks",
 	]
 	var y := 262.0
 	for i in p1.size():

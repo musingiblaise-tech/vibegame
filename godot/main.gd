@@ -28,9 +28,7 @@ var hud: Hud
 var player: Fighter
 var enemy: Fighter
 var projectiles: Array[Fireball] = []
-var pending_thunder: Array[Dictionary] = []
-var pending_meteor: Array[Dictionary] = []
-var pending_lasers: Array[Dictionary] = []
+var pending_lightning: Array[Dictionary] = []
 var stars: Array[Vector2] = []
 var buildings: Array[Rect2] = []
 
@@ -83,10 +81,8 @@ func _setup_input() -> void:
 		"p_kick": [KEY_K],
 		"p_dash": [KEY_SHIFT],
 		"p_fire": [KEY_Q],
-		"p_thunder": [KEY_E],
-		"p_shield": [KEY_R],
-		"p_laser": [KEY_X],
-		"p_ult": [KEY_F],
+		"p_lightning": [KEY_E],
+		"p_speed": [KEY_R],
 		"p2_left": [KEY_LEFT],
 		"p2_right": [KEY_RIGHT],
 		"p2_jump": [KEY_UP],
@@ -95,10 +91,8 @@ func _setup_input() -> void:
 		"p2_kick": [KEY_SLASH, KEY_KP_2],
 		"p2_dash": [KEY_COMMA, KEY_KP_3],
 		"p2_fire": [KEY_SEMICOLON, KEY_KP_4],
-		"p2_thunder": [KEY_APOSTROPHE, KEY_KP_5],
-		"p2_shield": [KEY_BRACKETLEFT, KEY_KP_6],
-		"p2_laser": [KEY_BRACKETRIGHT, KEY_KP_7],
-		"p2_ult": [KEY_BACKSLASH, KEY_KP_0],
+		"p2_lightning": [KEY_APOSTROPHE, KEY_KP_5],
+		"p2_speed": [KEY_BRACKETLEFT, KEY_KP_6],
 	}
 	for action in map:
 		if not InputMap.has_action(action):
@@ -171,9 +165,7 @@ func start_game(m: int) -> void:
 		if is_instance_valid(p):
 			p.queue_free()
 	projectiles.clear()
-	pending_thunder.clear()
-	pending_meteor.clear()
-	pending_lasers.clear()
+	pending_lightning.clear()
 	effects.clear_all()
 	for f in [player, enemy]:
 		if f != null and is_instance_valid(f):
@@ -216,13 +208,11 @@ func _begin_wave() -> void:
 		enemy.dmg_scale = 0.9 + 0.12 * float(tier - 1)
 		enemy.aggression = minf(1.6, 1.0 + 0.08 * float(tier))
 		enemy.en_regen = 9.0
-		enemy.can_ult = true
 	else:
 		enemy.max_hp = 90.0 + 30.0 * float(wave - 1)
 		enemy.dmg_scale = 0.8 + 0.09 * float(wave - 1)
 		enemy.en_regen = 8.0
 		enemy.aggression = minf(1.6, 0.78 + 0.08 * float(wave))
-		enemy.can_ult = wave >= 2
 
 	enemy.hp = enemy.max_hp
 	player.opponent = enemy
@@ -273,23 +263,11 @@ func _set_frozen(v: bool) -> void:
 
 
 func _update_fight(delta: float) -> void:
-	for e in pending_thunder.duplicate():
+	for e in pending_lightning.duplicate():
 		e.t -= delta
 		if e.t <= 0.0:
-			pending_thunder.erase(e)
-			_do_thunder(e)
-
-	for e in pending_meteor.duplicate():
-		e.t -= delta
-		if e.t <= 0.0:
-			pending_meteor.erase(e)
-			_do_meteor(e)
-
-	for e in pending_lasers.duplicate():
-		e.t -= delta
-		if e.t <= 0.0:
-			pending_lasers.erase(e)
-			_do_laser(e)
+			pending_lightning.erase(e)
+			_do_lightning(e)
 
 	for p in projectiles.duplicate():
 		if not is_instance_valid(p):
@@ -301,46 +279,15 @@ func _update_fight(delta: float) -> void:
 			p.queue_free()
 
 
-func _do_thunder(e: Dictionary) -> void:
+func _do_lightning(e: Dictionary) -> void:
 	var x: float = float(e.x)
-	effects.spawn_bolt(x, Color(0.75, 0.88, 1.0))
+	effects.spawn_bolt(x, Color(0.8, 0.92, 1.0))
 	shake_add(10.0)
 	var v: Fighter = e.victim
 	if v != null and is_instance_valid(v) and v.state != Fighter.St.DEAD:
 		if absf(v.position.x - x) < 62.0:
-			v.take_hit(float(e.dmg), Vector2(x, GROUND_Y), 240.0, 0.45, "thunder")
+			v.take_hit(float(e.dmg), Vector2(x, GROUND_Y), 240.0, 0.45, "lightning")
 			on_hit(e.caster, float(e.dmg))
-
-
-func _do_meteor(e: Dictionary) -> void:
-	var p := Vector2(float(e.x), GROUND_Y)
-	effects.spawn_burst(p, Color(1.0, 0.6, 0.2), 26, 400.0)
-	effects.spawn_ring(p + Vector2(0, -6.0), 96.0, Color(1.0, 0.65, 0.25), 0.4)
-	shake_add(8.0)
-	var v: Fighter = e.victim
-	if v != null and is_instance_valid(v) and v.state != Fighter.St.DEAD:
-		if absf(v.position.x - p.x) < 74.0:
-			v.take_hit(float(e.dmg), p + Vector2(0.0, -100.0), 360.0, 0.32, "meteor")
-			on_hit(e.caster, float(e.dmg))
-
-
-func _do_laser(e: Dictionary) -> void:
-	var c: Fighter = e.caster
-	if c == null or not is_instance_valid(c) or c.state == Fighter.St.DEAD:
-		return
-	var y: float = c.position.y - 76.0 * c.body_scale
-	var a := Vector2(c.position.x + c.facing * 18.0, y)
-	var b := Vector2(0.0 if c.facing < 0.0 else VIEW_W, y)
-	effects.spawn_beam(a, b, c.tint.lightened(0.3), 0.34, 9.0)
-	shake_add(10.0)
-	var v: Fighter = c.opponent
-	if v != null and is_instance_valid(v) and v.state != Fighter.St.DEAD:
-		var ahead: bool = (v.position.x - c.position.x) * c.facing > 0.0
-		var vert: float = absf((v.position.y - 60.0 * v.body_scale) - y)
-		if ahead and vert < 74.0:
-			var dmg: float = 24.0 * c.dmg_scale
-			v.take_hit(dmg, c.position, 330.0, 0.38, "laser")
-			on_hit(c, dmg)
 
 
 func spawn_fireball(shooter: Fighter, from: Vector2, dir: float) -> void:
@@ -358,27 +305,10 @@ func spawn_fireball(shooter: Fighter, from: Vector2, dir: float) -> void:
 	shake_add(2.5)
 
 
-func schedule_thunder(caster: Fighter, target: Fighter, delay: float) -> void:
+func schedule_lightning(caster: Fighter, target: Fighter, delay: float) -> void:
 	var x: float = target.position.x
 	effects.spawn_telegraph(Vector2(x, GROUND_Y), 58.0, delay)
-	pending_thunder.append({"t": delay, "x": x, "victim": target, "dmg": 20.0 * caster.dmg_scale, "caster": caster})
-
-
-func schedule_laser(caster: Fighter, delay: float) -> void:
-	pending_lasers.append({"t": delay, "caster": caster})
-	effects.spawn_text(caster.position + Vector2(0.0, -130.0), "CHARGING", Color(1.0, 0.5, 0.4), 16)
-
-
-func cast_ultimate(caster: Fighter) -> void:
-	shake_add(12.0)
-	effects.spawn_burst(caster.position + Vector2(0.0, -70.0), caster.tint, 34, 460.0)
-	effects.spawn_ring(caster.position + Vector2(0.0, -70.0), 130.0, caster.tint, 0.6)
-	effects.spawn_text(caster.position + Vector2(0.0, -140.0), "METEOR STORM!", Color(1.0, 0.75, 0.3), 26)
-	for i in 7:
-		var x := randf_range(110.0, 690.0)
-		var delay := 0.45 + float(i) * 0.14
-		effects.spawn_meteor(x, delay)
-		pending_meteor.append({"t": delay, "x": x, "victim": caster.opponent, "dmg": 12.0 * caster.dmg_scale, "caster": caster})
+	pending_lightning.append({"t": delay, "x": x, "victim": target, "dmg": 20.0 * caster.dmg_scale, "caster": caster})
 
 
 func on_hit(attacker: Fighter, dmg: float) -> void:

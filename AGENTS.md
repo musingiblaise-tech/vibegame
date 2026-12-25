@@ -29,9 +29,9 @@ The export still succeeds when a script fails to parse, which silently yields a 
 
 Solo waves: player 1 fights endless rivals, one boss every fifth wave (bigger, purple, crowned, knockback resistant). 2-player versus: best of three rounds on one keyboard.
 
-Powers (both players): Q/`;` fireball (30), E/`'` thunder (45), R/`[` shield (35), X/`]` laser (60), F/`\` meteor storm (ultimate, full bar). Energy regenerates over time and on landing hits.
+Powers (both players, three only): fireball (30 energy, travelling projectile), lightning (45, telegraphed strike at the rival's feet), super speed (35, 2.6s of double movement and attack speed with an afterimage trail). Energy regenerates over time and on landing hits.
 
-P1: A/D move, W jump, S block, J punch, K kick, Shift dash. P2: arrows, `.` punch, `/` kick, `,` dash, plus numpad 1-7 and 0 for attacks and powers.
+P1: A/D move, W jump, S block, J punch, K kick, Shift dash, Q/E/R powers. P2: arrows, `.` punch, `/` kick, `,` dash, `;`/`'`/`[` powers, plus numpad 4/5/6 for the same three powers.
 
 ## Notes
 
