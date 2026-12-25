@@ -23,6 +23,17 @@ var combo := 0
 var comboT := 0.0
 var shake := 0.0
 
+var paused := false
+var muted := false
+var audio: GameAudio
+var settings_path := "user://stick_powers.cfg"
+var new_best := false
+var run_time := 0.0
+var kills := 0
+var best_combo := 0
+var dmg_dealt := 0.0
+var powers_used := 0
+
 var world: Node2D
 var actors: Node2D
 var effects: Effects
@@ -32,6 +43,7 @@ var player: Fighter
 var enemy: Fighter
 var projectiles: Array[Node2D] = []
 var pickups: Array[Pickup] = []
+var orbs: Array[Orb] = []
 var pending_lightning: Array[Dictionary] = []
 var stars: Array[Vector2] = []
 var buildings: Array[Rect2] = []
@@ -39,9 +51,16 @@ var buildings: Array[Rect2] = []
 
 func _ready() -> void:
 	randomize()
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
+	_load_settings()
+
+	audio = GameAudio.new()
+	add_child(audio)
+	audio.set_muted(muted)
 
 	world = Node2D.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 
 	actors = Node2D.new()
@@ -98,6 +117,9 @@ func _setup_input() -> void:
 		"p2_fire": [KEY_SEMICOLON, KEY_KP_4],
 		"p2_lightning": [KEY_APOSTROPHE, KEY_KP_5],
 		"p2_speed": [KEY_BRACKETLEFT, KEY_KP_6],
+		"p_pause": [KEY_ESCAPE, KEY_P],
+		"p_full": [KEY_F11],
+		"p_mute": [KEY_M],
 	}
 	for action in map:
 		if not InputMap.has_action(action):
@@ -107,9 +129,57 @@ func _setup_input() -> void:
 			ev.physical_keycode = int(k)
 			InputMap.action_add_event(action, ev)
 
+	_joy_button("p_jump", JOY_BUTTON_A)
+	_joy_button("p_kick", JOY_BUTTON_B)
+	_joy_button("p_punch", JOY_BUTTON_X)
+	_joy_button("p_speed", JOY_BUTTON_Y)
+	_joy_button("p_block", JOY_BUTTON_LEFT_SHOULDER)
+	_joy_button("p_dash", JOY_BUTTON_RIGHT_SHOULDER)
+	_joy_button("p_pause", JOY_BUTTON_START)
+	_joy_button("p_left", JOY_BUTTON_DPAD_LEFT)
+	_joy_button("p_right", JOY_BUTTON_DPAD_RIGHT)
+	_joy_button("p_jump", JOY_BUTTON_DPAD_UP)
+	_joy_button("p_block", JOY_BUTTON_DPAD_DOWN)
+	_joy_axis("p_left", JOY_AXIS_LEFT_X, -1.0)
+	_joy_axis("p_right", JOY_AXIS_LEFT_X, 1.0)
+	_joy_axis("p_fire", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_joy_axis("p_lightning", JOY_AXIS_TRIGGER_LEFT, 1.0)
+
+
+func _joy_button(action: String, button: int) -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	ev.pressed = true
+	InputMap.action_add_event(action, ev)
+
+
+func _joy_axis(action: String, axis: int, value: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = value
+	InputMap.action_add_event(action, ev)
+
 
 func _process(delta: float) -> void:
+	if Input.is_action_just_pressed("p_full"):
+		toggle_fullscreen()
+	if Input.is_action_just_pressed("p_mute"):
+		toggle_mute()
+	if Input.is_action_just_pressed("p_pause"):
+		if paused:
+			set_paused(false)
+		elif phase == Phase.GAME_OVER:
+			to_title()
+		elif phase != Phase.TITLE:
+			set_paused(true)
+	if paused:
+		shake = maxf(0.0, shake - delta * 30.0)
+		cam.offset = Vector2.ZERO
+		return
+
 	phase_t += delta
+	if phase == Phase.FIGHT:
+		run_time += delta
 	if upgrade_flash > 0.0:
 		upgrade_flash = maxf(0.0, upgrade_flash - delta)
 	shake = maxf(0.0, shake - delta * 30.0)
@@ -158,25 +228,130 @@ func _detect_touch() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_title_or_restart(event.position)
+		_ui_click(event.position)
 	elif event is InputEventScreenTouch and event.pressed:
-		_title_or_restart(event.position)
+		_ui_click(event.position)
 
 
-func _title_or_restart(pos: Vector2) -> void:
+func _ui_click(pos: Vector2) -> void:
+	if paused:
+		_click_pause_menu(pos)
+		return
 	if phase == Phase.TITLE:
 		if Hud.BTN_SOLO.has_point(pos):
+			sfx("ui")
 			start_game(Mode.SOLO)
 		elif Hud.BTN_VS.has_point(pos):
+			sfx("ui")
 			start_game(Mode.VERSUS)
 		else:
+			sfx("ui")
 			start_game(mode)
 	elif phase == Phase.GAME_OVER:
+		sfx("ui")
 		start_game(mode)
+	elif touch_mode and pos.distance_to(Hud.TOUCH_PAUSE_C) <= Hud.TOUCH_PAUSE_R + 12.0:
+		set_paused(true)
+
+
+func _click_pause_menu(pos: Vector2) -> void:
+	if paused and Hud.PAUSE_BTNS["resume"].has_point(pos):
+		sfx("ui")
+		set_paused(false)
+	elif paused and Hud.PAUSE_BTNS["restart"].has_point(pos):
+		sfx("ui")
+		set_paused(false)
+		start_game(mode)
+	elif paused and Hud.PAUSE_BTNS["title"].has_point(pos):
+		sfx("ui")
+		set_paused(false)
+		to_title()
+	elif paused and Hud.PAUSE_BTNS["sound"].has_point(pos):
+		toggle_mute()
+	elif paused and Hud.PAUSE_BTNS["full"].has_point(pos):
+		toggle_fullscreen()
+
+
+func set_paused(v: bool) -> void:
+	if v == paused:
+		return
+	paused = v
+	get_tree().paused = v
+	_release_all_input()
+	if not v:
+		audio.start_music()
+
+
+func to_title() -> void:
+	set_paused(false)
+	phase = Phase.TITLE
+	phase_t = 0.0
+	for p in projectiles:
+		if is_instance_valid(p):
+			p.queue_free()
+	projectiles.clear()
+	pending_lightning.clear()
+	_clear_pickups()
+	_clear_orbs()
+	effects.clear_all()
+	for f in [player, enemy]:
+		if f != null and is_instance_valid(f):
+			f.queue_free()
+	player = null
+	enemy = null
+
+
+func _release_all_input() -> void:
+	for action in ["p_left", "p_right", "p_jump", "p_block", "p_dash", "p_punch", "p_kick", "p_fire", "p_lightning", "p_speed",
+			"p2_left", "p2_right", "p2_jump", "p2_block", "p2_dash", "p2_punch", "p2_kick", "p2_fire", "p2_lightning", "p2_speed"]:
+		if InputMap.has_action(action):
+			Input.action_release(action)
+	if hud != null and is_instance_valid(hud):
+		hud.touch_held.clear()
+		hud.touch_linger.clear()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_release_all_input()
+		if phase == Phase.FIGHT or phase == Phase.COUNTDOWN:
+			set_paused(true)
+
+
+func sfx(name: String, pitch := 1.0) -> void:
+	if audio != null:
+		audio.play(name, pitch)
+
+
+func toggle_mute() -> void:
+	muted = not muted
+	audio.set_muted(muted)
+	_save_settings()
+
+
+func toggle_fullscreen() -> void:
+	var full: bool = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(settings_path) == OK:
+		best = int(cfg.get_value("game", "best", 0))
+		muted = bool(cfg.get_value("game", "muted", false))
+
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "best", best)
+	cfg.set_value("game", "muted", muted)
+	cfg.save(settings_path)
 
 
 func start_game(m: int) -> void:
 	mode = m
+	paused = false
+	get_tree().paused = false
 	score = 0
 	wave = 1
 	weapon_lvl = 1
@@ -185,12 +360,21 @@ func start_game(m: int) -> void:
 	match_winner = 0
 	combo = 0
 	comboT = 0.0
+	run_time = 0.0
+	new_best = false
+	kills = 0
+	best_combo = 0
+	dmg_dealt = 0.0
+	powers_used = 0
+	if audio != null:
+		audio.start_music()
 	for p in projectiles:
 		if is_instance_valid(p):
 			p.queue_free()
 	projectiles.clear()
 	pending_lightning.clear()
 	_clear_pickups()
+	_clear_orbs()
 	effects.clear_all()
 	for f in [player, enemy]:
 		if f != null and is_instance_valid(f):
@@ -250,6 +434,8 @@ func _begin_wave() -> void:
 
 	if pickups.is_empty():
 		_spawn_pickup(randf_range(330.0, 430.0))
+	if orbs.is_empty() and randf() < 0.45:
+		_spawn_orb(randf_range(240.0, 560.0), "hp" if randf() < 0.4 else "en")
 
 	if wave % 5 == 0 and wave > 1 and weapon_lvl < Fighter.MAX_WEAPON_LVL:
 		weapon_lvl += 1
@@ -259,8 +445,10 @@ func _begin_wave() -> void:
 		effects.spawn_ring(player.position + Vector2(0.0, -70.0), 96.0, wcol, 0.6)
 		effects.spawn_burst(player.position + Vector2(0.0, -70.0), wcol, 26, 320.0)
 		shake_add(7.0)
+		sfx("upgrade")
 	player.weapon_lvl = weapon_lvl
 
+	sfx("wave", 0.9 + 0.1 * float(mini(wave, 8)))
 	phase = Phase.COUNTDOWN
 	phase_t = 0.0
 	_set_frozen(true)
@@ -283,9 +471,11 @@ func _begin_round() -> void:
 	enemy.opponent = player
 
 	_clear_pickups()
+	_clear_orbs()
 	_spawn_pickup(320.0)
 	_spawn_pickup(480.0)
 
+	sfx("wave")
 	phase = Phase.COUNTDOWN
 	phase_t = 0.0
 	_set_frozen(true)
@@ -296,6 +486,35 @@ func _clear_pickups() -> void:
 		if is_instance_valid(pk):
 			pk.queue_free()
 	pickups.clear()
+
+
+func _clear_orbs() -> void:
+	for o in orbs:
+		if is_instance_valid(o):
+			o.queue_free()
+	orbs.clear()
+
+
+func _spawn_orb(x: float, kind: String) -> void:
+	var o := Orb.new()
+	o.kind = kind
+	o.position = Vector2(clampf(x, 60.0, 740.0), GROUND_Y)
+	actors.add_child(o)
+	orbs.append(o)
+
+
+func _collect_orb(f: Fighter, o: Orb) -> void:
+	if o.kind == "hp":
+		f.hp = minf(f.max_hp, f.hp + 22.0)
+		effects.spawn_text(f.position + Vector2(0.0, -150.0), "+22 HP", Color(0.5, 1.0, 0.6), 20)
+		sfx("heal")
+	else:
+		f.energy = minf(Fighter.MAX_EN, f.energy + 34.0)
+		effects.spawn_text(f.position + Vector2(0.0, -150.0), "+34 ENERGY", Color(0.55, 0.85, 1.0), 20)
+		sfx("energy")
+	effects.spawn_ring(f.position + Vector2(0.0, -60.0), 40.0, o.col(), 0.3)
+	orbs.erase(o)
+	o.queue_free()
 
 
 func _spawn_pickup(x: float) -> void:
@@ -311,6 +530,7 @@ func _pick_up(f: Fighter, pk: Pickup) -> void:
 	f.weapon = pk.kind
 	effects.spawn_text(f.position + Vector2(0.0, -152.0), pk.label() + "!", pk.tint(), 24)
 	effects.spawn_ring(pk.position + Vector2(0.0, -36.0), 44.0, pk.tint(), 0.35)
+	sfx("pickup")
 	pickups.erase(pk)
 	pk.queue_free()
 
@@ -348,6 +568,17 @@ func _update_fight(delta: float) -> void:
 				_pick_up(f, pk)
 				break
 
+	for o in orbs.duplicate():
+		if not is_instance_valid(o):
+			orbs.erase(o)
+			continue
+		for f in [player, enemy]:
+			if f == null or not is_instance_valid(f) or f.state == Fighter.St.DEAD:
+				continue
+			if absf(f.position.x - o.position.x) < 34.0 and absf(f.position.y - o.position.y) < 90.0:
+				_collect_orb(f, o)
+				break
+
 	for p in projectiles.duplicate():
 		if not is_instance_valid(p):
 			projectiles.erase(p)
@@ -362,6 +593,7 @@ func _do_lightning(e: Dictionary) -> void:
 	var x: float = float(e.x)
 	effects.spawn_bolt(x, Color(0.8, 0.92, 1.0))
 	shake_add(10.0)
+	sfx("bolt")
 	var v: Fighter = e.victim
 	if v != null and is_instance_valid(v) and v.state != Fighter.St.DEAD:
 		if absf(v.position.x - x) < 62.0:
@@ -408,10 +640,17 @@ func on_hit(attacker: Fighter, dmg: float) -> void:
 		return
 	combo += 1
 	comboT = 2.4
+	best_combo = maxi(best_combo, combo)
+	dmg_dealt += dmg
 	if mode == Mode.SOLO:
 		score += int(dmg * 3.0)
 	if combo >= 2:
 		effects.spawn_text(attacker.position + Vector2(0.0, -170.0), "x%d" % combo, Color(1.0, 0.9, 0.35), 22)
+
+
+func on_power(caster: Fighter, kind: String) -> void:
+	if caster != null and is_instance_valid(caster) and caster.is_main:
+		powers_used += 1
 
 
 func shake_add(v: float) -> void:
@@ -446,12 +685,21 @@ func _on_fighter_died(f: Fighter) -> void:
 		phase = Phase.ROUND_END
 		phase_t = 0.0
 		score += 250 + wave * 50
+		kills += 1
 		combo = 0
 		_set_frozen(true)
+		if mode == Mode.SOLO:
+			var kind := "hp" if (player != null and player.hp < player.max_hp * 0.55) else "en"
+			if randf() < 0.65:
+				_spawn_orb(f.position.x, kind)
+			elif randf() < 0.5:
+				_spawn_orb(f.position.x, "en" if kind == "hp" else "hp")
 	elif f == player:
 		phase = Phase.GAME_OVER
 		phase_t = 0.0
+		new_best = score > best
 		best = maxi(best, score)
+		_save_settings()
 		_set_frozen(true)
 
 

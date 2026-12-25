@@ -23,6 +23,16 @@ const TOUCH_BTNS := [
 ]
 const TOUCH_HOLD := ["p_left", "p_right", "p_block"]
 const TOUCH_LINGER := 0.09
+const TOUCH_PAUSE_C := Vector2(400, 470)
+const TOUCH_PAUSE_R := 24.0
+
+const PAUSE_BTNS := {
+	"resume": Rect2(300, 246, 200, 46),
+	"restart": Rect2(300, 304, 200, 46),
+	"title": Rect2(300, 362, 200, 46),
+	"sound": Rect2(232, 436, 160, 40),
+	"full": Rect2(408, 436, 160, 40),
+}
 
 const POWERS := [
 	{"kind": "fire", "cost": 30.0, "cdmax": 0.55, "col": Color(1.0, 0.6, 0.2), "key": "Q", "key2": ";"},
@@ -34,6 +44,7 @@ var game: Node
 var blink := 0.0
 var touch_held := {}
 var touch_linger := {}
+var portrait := false
 
 
 func _ready() -> void:
@@ -43,6 +54,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	blink += delta
+	var ws := DisplayServer.window_get_size()
+	portrait = ws.y > ws.x
 	for act in touch_linger.keys():
 		touch_linger[act] = float(touch_linger[act]) - delta
 		if float(touch_linger[act]) <= 0.0:
@@ -52,7 +65,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if game == null or not game.touch_mode or game.phase == Phase.TITLE:
+	if game == null or not game.touch_mode or game.paused or game.phase == Phase.TITLE:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -148,6 +161,9 @@ func _draw() -> void:
 	if game.phase == Phase.TITLE:
 		_draw_title()
 		return
+	if game.paused:
+		_draw_pause()
+		return
 
 	_draw_bars()
 	if game.touch_mode:
@@ -157,6 +173,11 @@ func _draw() -> void:
 		if game.mode == Mode.VERSUS:
 			_draw_power_row(game.enemy, true, true)
 	_draw_hint()
+	if not game.touch_mode:
+		_txt_c(80.0, "ESC pause   ·   F11 fullscreen   ·   M sound", 11, Color(0.7, 0.8, 0.95, 0.5))
+	if game.touch_mode and portrait:
+		draw_rect(Rect2(214, 116, 372, 24), Color(0.05, 0.06, 0.12, 0.75))
+		_txt_c(133.0, "rotate your phone sideways for a bigger view", 14, Color(1.0, 0.88, 0.5, 0.9))
 
 	if game.upgrade_flash > 0.0:
 		var ua: float = clampf(game.upgrade_flash / 0.9, 0.0, 1.0)
@@ -271,6 +292,10 @@ func _power_cd(f: Fighter, kind: String) -> Vector2:
 
 func _draw_touch() -> void:
 	var f: Fighter = game.player
+	draw_circle(TOUCH_PAUSE_C, TOUCH_PAUSE_R, Color(0.05, 0.07, 0.12, 0.35))
+	draw_arc(TOUCH_PAUSE_C, TOUCH_PAUSE_R, 0.0, TAU, 28, Color(1.0, 0.9, 0.55, 0.4), 2.0, true)
+	draw_rect(Rect2(TOUCH_PAUSE_C + Vector2(-7.0, -8.0), Vector2(5.0, 16.0)), Color(1.0, 0.9, 0.55, 0.75))
+	draw_rect(Rect2(TOUCH_PAUSE_C + Vector2(2.0, -8.0), Vector2(5.0, 16.0)), Color(1.0, 0.9, 0.55, 0.75))
 	for b in TOUCH_BTNS:
 		var act := String(b.act)
 		var held: bool = touch_held.values().has(act)
@@ -372,6 +397,31 @@ func _icon(kind: String, c: Vector2, col: Color) -> void:
 				]), col, 2.5, true)
 
 
+func _pause_btn(key: String, label: String, col: Color) -> void:
+	var r: Rect2 = PAUSE_BTNS[key]
+	draw_rect(r, Color(col.r, col.g, col.b, 0.12))
+	draw_rect(r, Color(col.r, col.g, col.b, 0.85), false, 2.0)
+	var w: float = _font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	draw_string(_font(), Vector2(r.position.x + (r.size.x - w) * 0.5, r.position.y + 30.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
+
+
+func _draw_pause() -> void:
+	draw_rect(Rect2(0, 0, 800, 600), Color(0.02, 0.03, 0.07, 0.82))
+	_txt_c(186.0, "PAUSED", 56, Color(0.55, 0.92, 1.0))
+	if game.mode == Mode.SOLO:
+		_txt_c(224.0, "wave %d  ·  score %d  ·  best %d" % [game.wave, game.score, game.best], 18, Color(1.0, 0.9, 0.6, 0.85))
+	else:
+		_txt_c(224.0, "round %d  ·  %d - %d" % [game.round_num, game.rounds[0], game.rounds[1]], 18, Color(1.0, 0.9, 0.6, 0.85))
+	_pause_btn("resume", "RESUME", Color(0.4, 0.95, 1.0))
+	_pause_btn("restart", "RESTART", Color(1.0, 0.85, 0.4))
+	_pause_btn("title", "TITLE SCREEN", Color(1.0, 0.6, 0.9))
+	_pause_btn("sound", "SOUND: " + ("OFF" if game.muted else "ON"), Color(0.7, 0.85, 1.0))
+	_pause_btn("full", "FULLSCREEN", Color(0.7, 0.85, 1.0))
+	_txt_c(512.0, "ESC or P  resume      F11  fullscreen      M  mute", 14, Color(0.8, 0.88, 1.0, 0.6))
+	if game.touch_mode:
+		_txt_c(536.0, "tap a button to choose", 13, Color(0.8, 0.88, 1.0, 0.5))
+
+
 func _draw_hint() -> void:
 	if game.touch_mode:
 		if game.mode == Mode.SOLO:
@@ -384,21 +434,33 @@ func _draw_hint() -> void:
 		_txt_c(595.0, "P1  WASD · J punch · K kick · SHIFT dash · Q E R        P2  arrows · . punch · / kick · , dash · ; ' [", 11, Color(0.8, 0.88, 1.0, 0.75))
 
 
+func _clock(sec: float) -> String:
+	var s := int(maxf(0.0, sec))
+	return "%d:%02d" % [s / 60, s % 60]
+
+
 func _draw_game_over() -> void:
-	draw_rect(Rect2(0, 0, 800, 600), Color(0, 0, 0, 0.62))
+	draw_rect(Rect2(0, 0, 800, 600), Color(0, 0, 0, 0.66))
 	if game.mode == Mode.VERSUS:
-		_txt_c(236.0, "PLAYER %d WINS" % game.match_winner, 58, Color(0.6, 1.0, 0.7))
-		_txt_c(292.0, "ROUNDS   %d  -  %d" % [game.rounds[0], game.rounds[1]], 28, Color(1, 1, 1))
+		_txt_c(200.0, "PLAYER %d WINS" % game.match_winner, 54, Color(0.6, 1.0, 0.7))
+		_txt_c(250.0, "ROUNDS   %d  -  %d" % [game.rounds[0], game.rounds[1]], 26, Color(1, 1, 1))
+		_txt_c(300.0, "damage dealt %d   ·   best combo x%d   ·   time %s" % [int(game.dmg_dealt), game.best_combo, _clock(game.run_time)], 17, Color(0.85, 0.9, 1.0, 0.8))
 		if fmod(blink, 1.0) < 0.65:
 			_txt_c(380.0, "PRESS SPACE OR CLICK TO FIGHT AGAIN", 22, Color(0.7, 0.9, 1.0))
 			_txt_c(410.0, "PRESS 2 FOR TWO PLAYERS", 18, Color(1.0, 0.85, 0.4, 0.9))
+		_txt_c(452.0, "ESC FOR THE TITLE SCREEN", 15, Color(0.8, 0.88, 1.0, 0.55))
 	else:
-		_txt_c(236.0, "K.O.", 84, Color(1.0, 0.35, 0.35))
-		_txt_c(292.0, "YOU WERE BEATEN ON WAVE %d" % game.wave, 26, Color(1, 1, 1))
-		_txt_c(338.0, "SCORE %d      BEST %d" % [game.score, game.best], 30, Color(1.0, 0.9, 0.4))
+		_txt_c(190.0, "K.O.", 76, Color(1.0, 0.35, 0.35))
+		_txt_c(240.0, "YOU WERE BEATEN ON WAVE %d" % game.wave, 24, Color(1, 1, 1))
+		_txt_c(288.0, "SCORE %d      BEST %d" % [game.score, game.best], 30, Color(1.0, 0.9, 0.4))
+		if game.new_best and fmod(blink, 0.8) < 0.55:
+			_txt_c(318.0, "NEW BEST!", 20, Color(1.0, 0.85, 0.3))
+		_txt_c(352.0, "waves cleared %d   ·   kills %d   ·   best combo x%d" % [maxi(0, game.wave - 1), game.kills, game.best_combo], 17, Color(0.85, 0.9, 1.0, 0.8))
+		_txt_c(378.0, "damage %d   ·   powers cast %d   ·   time %s" % [int(game.dmg_dealt), game.powers_used, _clock(game.run_time)], 17, Color(0.85, 0.9, 1.0, 0.8))
 		if fmod(blink, 1.0) < 0.65:
-			_txt_c(400.0, "PRESS SPACE OR CLICK TO FIGHT AGAIN", 22, Color(0.7, 0.9, 1.0))
-			_txt_c(430.0, "PRESS 2 TO CHALLENGE A FRIEND", 18, Color(1.0, 0.85, 0.4, 0.9))
+			_txt_c(432.0, "PRESS SPACE OR CLICK TO FIGHT AGAIN", 22, Color(0.7, 0.9, 1.0))
+			_txt_c(462.0, "PRESS 2 TO CHALLENGE A FRIEND", 18, Color(1.0, 0.85, 0.4, 0.9))
+		_txt_c(500.0, "ESC FOR THE TITLE SCREEN", 15, Color(0.8, 0.88, 1.0, 0.55))
 
 
 func _draw_title() -> void:
@@ -408,6 +470,8 @@ func _draw_title() -> void:
 	_txt_c0(22.0, "STICK POWERS", 60, Color(0.55, 0.92, 1.0))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_txt_c(186.0, "stick combat with super powers", 19, Color(0.8, 0.85, 1.0, 0.85))
+	if int(game.best) > 0:
+		_txt_r(776.0, 40.0, "BEST %d" % game.best, 15, Color(1.0, 0.88, 0.5, 0.8))
 	if not game.touch_mode:
 		_txt_c(222.0, "1 / SPACE = solo waves        2 = two players", 20, Color(1.0, 0.85, 0.35))
 	else:

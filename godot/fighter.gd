@@ -237,6 +237,7 @@ func _player_input(delta: float) -> void:
 	if Input.is_action_just_pressed(act + "speed") and _cast_speed():
 		return
 	if Input.is_action_just_pressed(act + "jump") and on_ground:
+		game.sfx("jump")
 		vel.y = JUMP_V
 		on_ground = false
 		if state == St.IDLE or state == St.RUN:
@@ -352,6 +353,7 @@ func _danger_close() -> bool:
 
 
 func _start_dash(dir: float) -> void:
+	game.sfx("swing", 1.35)
 	dash_cd = 0.85
 	iframe = 0.2
 	state = St.DASH
@@ -363,6 +365,7 @@ func _start_dash(dir: float) -> void:
 
 
 func _start_attack(name: String) -> void:
+	game.sfx("swing", 0.75 if name == "kick" else 1.0)
 	atk = _attack_profile(name)
 	atk_hit = false
 	state = St.ATTACK
@@ -430,6 +433,7 @@ func _do_attack_hit() -> void:
 		opponent.take_hit(dmg, position, float(atk.kb), float(atk.stun), String(atk.name))
 		energy = minf(MAX_EN, energy + float(atk.energy))
 		game.on_hit(self, dmg)
+		game.sfx("hit", 0.85 if atk.name == "kick" else 1.05)
 		game.effects.spawn_ring(opponent.position + Vector2(0, -66), 34.0, Color(1, 1, 1, 0.9), 0.22)
 		game.shake_add(3.0 if atk.name == "punch" else 6.0)
 
@@ -438,6 +442,8 @@ func _cast_fire() -> bool:
 	if fire_cd > 0.0 or energy < 30.0:
 		return false
 	energy -= 30.0
+	game.sfx("cast", 1.1)
+	game.on_power(self, "fire")
 	fire_cd = 0.55
 	state = St.CAST
 	state_t = 0.0
@@ -451,6 +457,8 @@ func _cast_lightning() -> bool:
 	if lightning_cd > 0.0 or energy < 45.0:
 		return false
 	energy -= 45.0
+	game.sfx("cast", 0.82)
+	game.on_power(self, "lightning")
 	lightning_cd = 2.1
 	state = St.CAST
 	state_t = 0.0
@@ -463,6 +471,8 @@ func _cast_speed() -> bool:
 	if speed_cd > 0.0 or speed_t > 0.0 or energy < 35.0:
 		return false
 	energy -= 35.0
+	game.sfx("speed")
+	game.on_power(self, "speed")
 	speed_t = 2.6
 	speed_cd = 5.5
 	ghosts.clear()
@@ -489,8 +499,11 @@ func take_hit(dmg: float, from_pos: Vector2, kb: float, stun_time: float, kind: 
 		dmg *= 0.12
 		kb *= 0.3
 		stun_time *= 0.35
+		game.sfx("block")
 		game.effects.spawn_ring(position + Vector2(facing * 22.0, -70.0), 26.0, Color(0.6, 0.9, 1.0), 0.25)
 		game.effects.spawn_text(position + Vector2(0, -120), "BLOCK", Color(0.6, 0.9, 1.0), 18)
+	if kind == "fire" or kind == "arrow" or kind == "lightning" or kind == "bow":
+		game.sfx("hurt")
 	hp -= dmg
 	iframe = 0.13
 	flash = 1.0
@@ -507,6 +520,7 @@ func take_hit(dmg: float, from_pos: Vector2, kb: float, stun_time: float, kind: 
 
 
 func _die() -> void:
+	game.sfx("ko")
 	state = St.DEAD
 	death_t = 0.0
 	vel = Vector2(-facing * 150.0, -320.0)
