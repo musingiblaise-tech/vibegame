@@ -37,6 +37,7 @@ var hp := MAX_HP
 var max_hp := MAX_HP
 var energy := 45.0
 var dmg_scale := 1.0
+var weapon := ""
 var aggression := 1.0
 var en_regen := EN_REGEN
 
@@ -305,6 +306,11 @@ func _ai_input(delta: float) -> void:
 			_cast_speed()
 			return
 
+		if weapon == "bow" and dist > 150.0 and ai_atk_cd <= 0.0 and randf() < 0.55:
+			_start_attack("punch")
+			ai_atk_cd = randf_range(0.5, 0.95)
+			return
+
 		if dist < 92.0:
 			if ai_atk_cd <= 0.0:
 				if randf() < 0.42:
@@ -355,14 +361,54 @@ func _start_dash(dir: float) -> void:
 
 
 func _start_attack(name: String) -> void:
-	atk = PUNCH if name == "punch" else KICK
+	atk = _attack_profile(name)
 	atk_hit = false
 	state = St.ATTACK
 	state_t = 0.0
 
 
+func _attack_profile(name: String) -> Dictionary:
+	var heavy: bool = name == "kick"
+	match weapon:
+		"sword":
+			return {
+				"name": "slash", "kind": "sword",
+				"windup": 0.14 if not heavy else 0.24,
+				"active": 0.10 if not heavy else 0.12,
+				"recover": 0.16 if not heavy else 0.32,
+				"dmg": 16.0 if not heavy else 26.0,
+				"reach": 104.0, "kb": 360.0 if not heavy else 520.0,
+				"stun": 0.26 if not heavy else 0.42, "energy": 8.0,
+			}
+		"spear":
+			return {
+				"name": "thrust", "kind": "spear",
+				"windup": 0.17 if not heavy else 0.30,
+				"active": 0.09 if not heavy else 0.11,
+				"recover": 0.22 if not heavy else 0.38,
+				"dmg": 15.0 if not heavy else 24.0,
+				"reach": 172.0, "kb": 330.0 if not heavy else 470.0,
+				"stun": 0.26 if not heavy else 0.40, "energy": 8.0,
+			}
+		"bow":
+			return {
+				"name": "bow", "kind": "bow",
+				"windup": 0.20 if not heavy else 0.34,
+				"active": 0.05, "recover": 0.16 if not heavy else 0.24,
+				"dmg": 9.0 if not heavy else 17.0,
+				"reach": 20.0, "kb": 200.0 if not heavy else 330.0,
+				"stun": 0.16 if not heavy else 0.26, "energy": 6.0,
+			}
+	return KICK if heavy else PUNCH
+
+
 func _do_attack_hit() -> void:
 	atk_hit = true
+	if String(atk.get("kind", "")) == "bow":
+		var from: Vector2 = position + Vector2(facing * 26.0, -78.0 * body_scale)
+		game.spawn_arrow(self, from, facing, float(atk.dmg) * dmg_scale, float(atk.kb))
+		game.shake_add(2.0)
+		return
 	var reach: float = float(atk.reach) * body_scale
 	var x0: float = position.x + facing * 10.0
 	var x1: float = position.x + facing * reach
@@ -505,7 +551,14 @@ func _animate(delta: float) -> void:
 			t_b2 = -65.0
 			t_lean = 5.0
 		St.ATTACK:
-			if String(atk.get("name", "")) == "punch":
+			var kind := String(atk.get("kind", ""))
+			if kind == "bow":
+				t_f1 = 8.0
+				t_f2 = 2.0
+				t_b1 = 158.0
+				t_b2 = 24.0
+				t_lean = 4.0
+			elif String(atk.get("name", "")) == "punch":
 				var w: float = float(atk.get("windup", 0.06))
 				var prog: float = clampf((state_t - w * 0.6) / (w * 2.6 + 0.05), 0.0, 1.0)
 				t_f1 = lerpf(48.0, 2.0, prog)
@@ -587,6 +640,46 @@ func _limb(pts: Array[Vector2], col: Color, w: float) -> void:
 		draw_circle(p, w * 0.5, col)
 
 
+func _draw_weapon(hand: Vector2, col: Color) -> void:
+	var d := _dir(a_f2)
+	var perp := Vector2(-d.y, d.x)
+	match weapon:
+		"sword":
+			draw_line(hand - d * 10.0, hand + d * 6.0, Color(0.5, 0.38, 0.26), 4.0)
+			draw_line(hand + d * 6.0 - perp * 6.0, hand + d * 6.0 + perp * 6.0, Color(0.6, 0.5, 0.32), 3.0)
+			var tip: Vector2 = hand + d * 52.0
+			draw_line(hand + d * 8.0, tip, Color(0.88, 0.93, 1.0), 3.6)
+			draw_line(hand + d * 14.0, tip, Color(1, 1, 1, 0.6), 1.2)
+		"spear":
+			var back: Vector2 = hand - d * 44.0
+			var head: Vector2 = hand + d * 92.0
+			draw_line(back, head - d * 14.0, Color(0.62, 0.45, 0.28), 3.0)
+			draw_colored_polygon(
+				PackedVector2Array([head, head - d * 15.0 + perp * 4.0, head - d * 15.0 - perp * 4.0]),
+				Color(0.92, 0.96, 1.0)
+			)
+			for i in 2:
+				var off: Vector2 = hand + d * (10.0 + float(i) * 9.0)
+				draw_line(off - perp * 3.0, off + perp * 3.0, Color(0.95, 0.85, 0.55), 2.0)
+		"bow":
+			var c0: Vector2 = hand + d * 12.0
+			var ang: float = d.angle()
+			draw_arc(c0, 17.0, ang - 1.15, ang + 1.15, 18, Color(0.75, 0.55, 0.32), 3.0, true)
+			var e1: Vector2 = c0 + Vector2.from_angle(ang - 1.15) * 17.0
+			var e2: Vector2 = c0 + Vector2.from_angle(ang + 1.15) * 17.0
+			var pull := 0.0
+			if state == St.ATTACK and String(atk.get("kind", "")) == "bow":
+				pull = 11.0 * clampf(state_t / maxf(0.05, float(atk.windup)), 0.0, 1.0)
+			var mid: Vector2 = c0 - d * pull
+			draw_line(e1, mid, Color(1, 1, 1, 0.75), 1.3)
+			draw_line(mid, e2, Color(1, 1, 1, 0.75), 1.3)
+			if pull > 2.0:
+				draw_line(mid, mid + d * 30.0, Color(0.9, 0.86, 0.7), 2.0)
+				draw_colored_polygon(
+					PackedVector2Array([mid + d * 34.0, mid + d * 26.0 + perp * 3.0, mid + d * 26.0 - perp * 3.0]),
+					Color(0.95, 0.97, 1.0)
+				)
+
 func _draw() -> void:
 	var alpha := 1.0
 	if state == St.DEAD:
@@ -666,6 +759,9 @@ func _draw() -> void:
 	var f_elbow := shoulder + _dir(a_f1) * 22.0
 	var f_hand := f_elbow + _dir(a_f2) * 20.0
 	_limb([shoulder, f_elbow, f_hand], col, 6.0)
+
+	if weapon != "":
+		_draw_weapon(f_hand, col)
 
 	if state == St.CAST:
 		var pl2 := 0.5 + 0.5 * sin(anim_t * 26.0)

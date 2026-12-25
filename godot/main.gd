@@ -27,7 +27,8 @@ var cam: Camera2D
 var hud: Hud
 var player: Fighter
 var enemy: Fighter
-var projectiles: Array[Fireball] = []
+var projectiles: Array[Node2D] = []
+var pickups: Array[Pickup] = []
 var pending_lightning: Array[Dictionary] = []
 var stars: Array[Vector2] = []
 var buildings: Array[Rect2] = []
@@ -166,6 +167,7 @@ func start_game(m: int) -> void:
 			p.queue_free()
 	projectiles.clear()
 	pending_lightning.clear()
+	_clear_pickups()
 	effects.clear_all()
 	for f in [player, enemy]:
 		if f != null and is_instance_valid(f):
@@ -223,6 +225,9 @@ func _begin_wave() -> void:
 		effects.spawn_ring(enemy.position + Vector2(0.0, -70.0), 130.0, ecol, 0.7)
 		shake_add(12.0)
 
+	if pickups.is_empty():
+		_spawn_pickup(randf_range(330.0, 430.0))
+
 	phase = Phase.COUNTDOWN
 	phase_t = 0.0
 	_set_frozen(true)
@@ -242,9 +247,37 @@ func _begin_round() -> void:
 	player.opponent = enemy
 	enemy.opponent = player
 
+	_clear_pickups()
+	_spawn_pickup(320.0)
+	_spawn_pickup(480.0)
+
 	phase = Phase.COUNTDOWN
 	phase_t = 0.0
 	_set_frozen(true)
+
+
+func _clear_pickups() -> void:
+	for pk in pickups:
+		if is_instance_valid(pk):
+			pk.queue_free()
+	pickups.clear()
+
+
+func _spawn_pickup(x: float) -> void:
+	var kinds := ["sword", "spear", "bow"]
+	var pk := Pickup.new()
+	pk.kind = String(kinds[randi() % kinds.size()])
+	pk.position = Vector2(x, GROUND_Y)
+	actors.add_child(pk)
+	pickups.append(pk)
+
+
+func _pick_up(f: Fighter, pk: Pickup) -> void:
+	f.weapon = pk.kind
+	effects.spawn_text(f.position + Vector2(0.0, -152.0), pk.label() + "!", pk.tint(), 24)
+	effects.spawn_ring(pk.position + Vector2(0.0, -36.0), 44.0, pk.tint(), 0.35)
+	pickups.erase(pk)
+	pk.queue_free()
 
 
 func _make_fighter(is_p: bool, pos: Vector2, col: Color) -> Fighter:
@@ -268,6 +301,17 @@ func _update_fight(delta: float) -> void:
 		if e.t <= 0.0:
 			pending_lightning.erase(e)
 			_do_lightning(e)
+
+	for pk in pickups.duplicate():
+		if not is_instance_valid(pk):
+			pickups.erase(pk)
+			continue
+		for f in [player, enemy]:
+			if f == null or not is_instance_valid(f) or f.state == Fighter.St.DEAD:
+				continue
+			if absf(f.position.x - pk.position.x) < 38.0 and absf(f.position.y - pk.position.y) < 96.0:
+				_pick_up(f, pk)
+				break
 
 	for p in projectiles.duplicate():
 		if not is_instance_valid(p):
@@ -311,6 +355,19 @@ func schedule_lightning(caster: Fighter, target: Fighter, delay: float) -> void:
 	pending_lightning.append({"t": delay, "x": x, "victim": target, "dmg": 20.0 * caster.dmg_scale, "caster": caster})
 
 
+func spawn_arrow(shooter: Fighter, from: Vector2, dir: float, dmg: float, kb: float) -> void:
+	var ar := Arrow.new()
+	ar.game = self
+	ar.shooter = shooter
+	ar.dmg = dmg
+	ar.kb = kb
+	ar.position = from
+	ar.vel = Vector2(dir * 780.0, -40.0)
+	ar.rotation = ar.vel.angle()
+	projectiles.append(ar)
+	actors.add_child(ar)
+
+
 func on_hit(attacker: Fighter, dmg: float) -> void:
 	if attacker == null or not is_instance_valid(attacker) or not attacker.is_main:
 		return
@@ -329,6 +386,13 @@ func shake_add(v: float) -> void:
 func _on_fighter_died(f: Fighter) -> void:
 	if phase != Phase.FIGHT:
 		return
+
+	if f == enemy and f.weapon != "":
+		var drop := Pickup.new()
+		drop.kind = f.weapon
+		drop.position = f.position
+		actors.add_child(drop)
+		pickups.append(drop)
 
 	if mode == Mode.VERSUS:
 		var winner := 1 if f == enemy else 2

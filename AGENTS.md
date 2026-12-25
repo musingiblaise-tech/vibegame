@@ -9,10 +9,11 @@ A stick-figure fighting game with super powers, built with Godot 4.4 (GDScript) 
 
 ## Files
 
-- `godot/main.gd` — modes (solo waves / 2-player versus), phase machine, waves and bosses, laser scheduling, projectiles, background art, input map.
-- `godot/fighter.gd` — one stick fighter class used by both players and the AI: physics, attacks, block, dash, five powers, shield, pose animation and `_draw()` stick rendering. `act` selects the input prefix (`p_` / `p2_`).
-- `godot/fireball.gd`, `godot/effects.gd` — projectile and particle/lightning/meteor/beam effects.
-- `godot/hud.gd` — health/energy bars, compact power icons, rounds, title and game-over screens.
+- `godot/main.gd` — modes (solo waves / 2-player versus), phase machine, waves and bosses, lightning scheduling, projectiles, weapon pickups, background art, input map.
+- `godot/fighter.gd` — one stick fighter class used by both players and the AI: physics, attacks, block, dash, three powers, weapon-specific attack profiles and `_draw()` stick rendering. `act` selects the input prefix (`p_` / `p2_`).
+- `godot/fireball.gd`, `godot/arrow.gd`, `godot/effects.gd` — projectiles and particle/lightning effects.
+- `godot/pickup.gd` — floating weapon pickup drawn in the arena (sword / spear / bow).
+- `godot/hud.gd` — health/energy bars, weapon label, compact power icons, rounds, title and game-over screens.
 
 ## Build and serve
 
@@ -30,6 +31,8 @@ The export still succeeds when a script fails to parse, which silently yields a 
 Solo waves: player 1 fights endless rivals, one boss every fifth wave (bigger, purple, crowned, knockback resistant). 2-player versus: best of three rounds on one keyboard.
 
 Powers (both players, three only): fireball (30 energy, travelling projectile), lightning (45, telegraphed strike at the rival's feet), super speed (35, 2.6s of double movement and attack speed with an afterimage trail). Energy regenerates over time and on landing hits.
+
+Weapons: sword, spear and bow drop into the arena as floating pickups (one per solo wave, two per versus round, and the rival drops whatever it was holding when it dies). Walking over one replaces your fists; the same punch/kick keys then use the weapon. Sword is fast and strong at close range, spear thrusts from far away, bow fires arrows (light or heavy) with knockback. The AI shoots from range when it holds a bow.
 
 P1: A/D move, W jump, S block, J punch, K kick, Shift dash, Q/E/R powers. P2: arrows, `.` punch, `/` kick, `,` dash, `;`/`'`/`[` powers, plus numpad 4/5/6 for the same three powers.
 

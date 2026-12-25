@@ -113,12 +113,14 @@ func _draw_bars() -> void:
 		_bar(Vector2(24, 44), Vector2(300, 8), p.energy / Fighter.MAX_EN, Color(0.4, 0.75, 1.0), false)
 		var lbl := "PLAYER 1" if game.mode == Mode.VERSUS else "YOU"
 		_txt(Vector2(24, 74), lbl, 14, Color(0.75, 0.9, 1.0, 0.8))
+		_txt(Vector2(24, 93), _weapon_text(p), 13, _weapon_col(p))
 	if e != null and is_instance_valid(e):
 		var frac2: float = e.hp / e.max_hp
 		_bar(Vector2(476, 22), Vector2(300, 18), frac2, Color(1.0, 0.35, 0.4) if not e.is_boss else Color(0.8, 0.4, 1.0), true)
 		_bar(Vector2(476, 44), Vector2(300, 8), e.energy / Fighter.MAX_EN, Color(1.0, 0.6, 0.4), true)
 		var lbl2 := "PLAYER 2" if game.mode == Mode.VERSUS else ("BOSS" if e.is_boss else "RIVAL")
 		_txt_r(776.0, 74.0, lbl2, 14, Color(1.0, 0.8, 0.8, 0.8) if not e.is_boss else Color(1.0, 0.8, 0.4))
+		_txt_r(776.0, 93.0, _weapon_text(e), 13, _weapon_col(e))
 
 	if game.mode == Mode.SOLO:
 		if e != null and is_instance_valid(e) and e.is_boss:
@@ -135,6 +137,19 @@ func _draw_bars() -> void:
 			draw_circle(Vector2(32.0 + float(i) * 16.0, 63.0), 5.0, Color(0.4, 1.0, 0.6) if won1 else Color(1, 1, 1, 0.15))
 			var won2: bool = int(game.rounds[1]) > i
 			draw_circle(Vector2(768.0 - float(i) * 16.0, 63.0), 5.0, Color(1.0, 0.5, 0.65) if won2 else Color(1, 1, 1, 0.15))
+
+
+func _weapon_text(f: Fighter) -> String:
+	if f.weapon == "":
+		return "FISTS"
+	return String(Pickup.META[f.weapon].label)
+
+
+func _weapon_col(f: Fighter) -> Color:
+	if f.weapon == "":
+		return Color(1.0, 1.0, 1.0, 0.3)
+	var c: Color = Pickup.META[f.weapon].col
+	return Color(c.r, c.g, c.b, 0.9)
 
 
 func _draw_power_row(f: Fighter, right: bool, p2: bool) -> void:
@@ -269,7 +284,8 @@ func _draw_title() -> void:
 
 	_draw_title_button(BTN_SOLO, "SOLO WAVES", "SPACE / 1", Color(0.4, 0.95, 1.0))
 	_draw_title_button(BTN_VS, "TWO PLAYERS", "2", Color(1.0, 0.6, 0.9))
-	_txt_c(540.0, "Bosses every 5th wave. Hits and time fill your energy.", 15, Color(0.75, 0.85, 1.0, 0.7))
+	_txt_c(538.0, "Weapons drop in the arena: sword, spear, bow. Walk over one to grab it.", 15, Color(0.9, 0.85, 0.6, 0.8))
+	_txt_c(562.0, "Bosses every 5th wave. Hits and time fill your energy.", 15, Color(0.75, 0.85, 1.0, 0.7))
 
 
 func _draw_title_button(r: Rect2, label: String, key: String, col: Color) -> void:
