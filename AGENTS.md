@@ -29,6 +29,8 @@ nohup python3 game/serve.py --bind 0.0.0.0 > /tmp/game-server.log 2>&1 &
 
 The export still succeeds when a script fails to parse, which silently yields a blank page: always grep the output for `SCRIPT ERROR`.
 
+The engine binary and the export templates live under `~/.cache` and `~/.local/share`, so a sandbox restart wipes them. Reinstall from the 4.4.1 release (`Godot_v4.4.1-stable_linux.x86_64.zip` and `Godot_v4.4.1-stable_export_templates.tpz`, the templates unpacked into `~/.local/share/godot/export_templates/4.4.1.stable/`). There is no `unzip` in the image; use `python3 -m zipfile -e` or `zipfile` directly.
+
 ## Gameplay
 
 Solo waves: player 1 fights endless rivals, one boss every fifth wave (bigger, purple, crowned, knockback resistant). 2-player versus: best of three rounds on one keyboard.
