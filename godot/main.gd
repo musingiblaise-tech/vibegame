@@ -13,6 +13,7 @@ var phase_t := 0.0
 var wave := 1
 var weapon_lvl := 1
 var upgrade_flash := 0.0
+var touch_mode := false
 var round_num := 1
 var rounds := [0, 0]
 var match_winner := 0
@@ -56,6 +57,7 @@ func _ready() -> void:
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	touch_mode = _detect_touch()
 	hud = Hud.new()
 	hud.game = self
 	layer.add_child(hud)
@@ -144,17 +146,33 @@ func _process(delta: float) -> void:
 			pass
 
 
+func _detect_touch() -> bool:
+	if DisplayServer.is_touchscreen_available():
+		return true
+	if OS.has_feature("web"):
+		var q := str(JavaScriptBridge.eval("window.location.search", true))
+		if q.contains("touch=1"):
+			return true
+	return false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if phase == Phase.TITLE:
-			if Hud.BTN_SOLO.has_point(event.position):
-				start_game(Mode.SOLO)
-			elif Hud.BTN_VS.has_point(event.position):
-				start_game(Mode.VERSUS)
-			else:
-				start_game(mode)
-		elif phase == Phase.GAME_OVER:
+		_title_or_restart(event.position)
+	elif event is InputEventScreenTouch and event.pressed:
+		_title_or_restart(event.position)
+
+
+func _title_or_restart(pos: Vector2) -> void:
+	if phase == Phase.TITLE:
+		if Hud.BTN_SOLO.has_point(pos):
+			start_game(Mode.SOLO)
+		elif Hud.BTN_VS.has_point(pos):
+			start_game(Mode.VERSUS)
+		else:
 			start_game(mode)
+	elif phase == Phase.GAME_OVER:
+		start_game(mode)
 
 
 func start_game(m: int) -> void:

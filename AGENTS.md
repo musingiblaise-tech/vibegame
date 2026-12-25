@@ -38,6 +38,8 @@ Weapon upgrades (solo only): the player's weapon level rises at waves 5, 10, 15 
 
 P1: A/D move, W jump, S block, J punch, K kick, Shift dash, Q/E/R powers. P2: arrows, `.` punch, `/` kick, `,` dash, `;`/`'`/`[` powers, plus numpad 4/5/6 for the same three powers.
 
+Touch: on a touchscreen (or with `?touch=1` in the URL) the game draws on-screen buttons for player 1 instead of the Q/E/R key boxes, and the title screen switches to tap wording. `hud.gd` owns the whole touch layer: `TOUCH_BTNS` holds the circle centres, radii and action names, `_unhandled_input` maps multi-touch presses to `Input.action_press/release`, and taps on one-shot actions linger `TOUCH_LINGER` seconds so the fighter's `is_action_just_pressed` sees them. Movement buttons can be slid across. Player 2 stays keyboard-only.
+
 ## Notes
 
 - Keep the Compatibility renderer, single-thread Web export and the 800x600 `canvas_items` stretch from `project.godot` / `export_presets.cfg`; the Web player supports nothing else.

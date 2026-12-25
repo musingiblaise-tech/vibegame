@@ -9,6 +9,21 @@ const BTN_VS := Rect2(430, 462, 200, 54)
 
 const ROMAN := ["I", "II", "III", "IV", "V"]
 
+const TOUCH_BTNS := [
+	{"act": "p_left", "c": Vector2(88, 470), "r": 48.0, "lbl": "<", "size": 28},
+	{"act": "p_right", "c": Vector2(208, 470), "r": 48.0, "lbl": ">", "size": 28},
+	{"act": "p_jump", "c": Vector2(148, 356), "r": 36.0, "lbl": "JUMP", "size": 13},
+	{"act": "p_punch", "c": Vector2(712, 470), "r": 48.0, "lbl": "PUNCH", "size": 14},
+	{"act": "p_kick", "c": Vector2(600, 470), "r": 48.0, "lbl": "KICK", "size": 14},
+	{"act": "p_block", "c": Vector2(600, 356), "r": 36.0, "lbl": "BLOCK", "size": 12},
+	{"act": "p_dash", "c": Vector2(706, 356), "r": 36.0, "lbl": "DASH", "size": 12},
+	{"act": "p_fire", "c": Vector2(770, 250), "r": 28.0, "pw": "fire"},
+	{"act": "p_lightning", "c": Vector2(770, 316), "r": 28.0, "pw": "lightning"},
+	{"act": "p_speed", "c": Vector2(770, 382), "r": 28.0, "pw": "speed"},
+]
+const TOUCH_HOLD := ["p_left", "p_right", "p_block"]
+const TOUCH_LINGER := 0.09
+
 const POWERS := [
 	{"kind": "fire", "cost": 30.0, "cdmax": 0.55, "col": Color(1.0, 0.6, 0.2), "key": "Q", "key2": ";"},
 	{"kind": "lightning", "cost": 45.0, "cdmax": 2.1, "col": Color(0.6, 0.82, 1.0), "key": "E", "key2": "'"},
@@ -17,6 +32,8 @@ const POWERS := [
 
 var game: Node
 var blink := 0.0
+var touch_held := {}
+var touch_linger := {}
 
 
 func _ready() -> void:
@@ -26,7 +43,68 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	blink += delta
+	for act in touch_linger.keys():
+		touch_linger[act] = float(touch_linger[act]) - delta
+		if float(touch_linger[act]) <= 0.0:
+			touch_linger.erase(act)
+			Input.action_release(String(act))
 	queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if game == null or not game.touch_mode or game.phase == Phase.TITLE:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			var b: Variant = _touch_at(event.position)
+			if b != null:
+				_touch_down(event.index, String(b.act))
+				get_viewport().set_input_as_handled()
+		else:
+			if touch_held.has(event.index):
+				_touch_up(event.index)
+				get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		if not touch_held.has(event.index):
+			return
+		var cur := String(touch_held[event.index])
+		if cur != "p_left" and cur != "p_right":
+			return
+		var nb: Variant = _touch_at(event.position)
+		if nb == null:
+			return
+		var next := String(nb.act)
+		if next == cur or (next != "p_left" and next != "p_right"):
+			return
+		_touch_up(event.index)
+		_touch_down(event.index, next)
+
+
+func _touch_at(pos: Vector2) -> Variant:
+	for b in TOUCH_BTNS:
+		if pos.distance_to(Vector2(b.c)) <= float(b.r) + 14.0:
+			return b
+	return null
+
+
+func _touch_down(index: int, act: String) -> void:
+	if touch_held.has(index):
+		_touch_up(index)
+	touch_held[index] = act
+	touch_linger.erase(act)
+	Input.action_press(act)
+	if not TOUCH_HOLD.has(act):
+		touch_linger[act] = TOUCH_LINGER
+
+
+func _touch_up(index: int) -> void:
+	if not touch_held.has(index):
+		return
+	var act := String(touch_held[index])
+	touch_held.erase(index)
+	if touch_linger.has(act):
+		return
+	Input.action_release(act)
 
 
 func _font() -> Font:
@@ -72,9 +150,12 @@ func _draw() -> void:
 		return
 
 	_draw_bars()
-	_draw_power_row(game.player, false, false)
-	if game.mode == Mode.VERSUS:
-		_draw_power_row(game.enemy, true, true)
+	if game.touch_mode:
+		_draw_touch()
+	else:
+		_draw_power_row(game.player, false, false)
+		if game.mode == Mode.VERSUS:
+			_draw_power_row(game.enemy, true, true)
 	_draw_hint()
 
 	if game.upgrade_flash > 0.0:
@@ -170,6 +251,61 @@ func _upgrade_text(wave: int, lvl: int) -> String:
 	return "UPGRADE ON WAVE %d" % next_wave
 
 
+func _power_def(kind: String) -> Dictionary:
+	for it in POWERS:
+		if String(it.kind) == kind:
+			return it
+	return {}
+
+
+func _power_cd(f: Fighter, kind: String) -> Vector2:
+	match kind:
+		"fire":
+			return Vector2(f.fire_cd, 0.55)
+		"lightning":
+			return Vector2(f.lightning_cd, 2.1)
+		"speed":
+			return Vector2(f.speed_cd, 5.5)
+	return Vector2.ZERO
+
+
+func _draw_touch() -> void:
+	var f: Fighter = game.player
+	for b in TOUCH_BTNS:
+		var act := String(b.act)
+		var held: bool = touch_held.values().has(act)
+		var col := Color(0.55, 0.85, 1.0)
+		var ready := true
+		var cd := Vector2.ZERO
+		if b.has("pw"):
+			var it := _power_def(String(b.pw))
+			col = it.col
+			cd = _power_cd(f, String(b.pw))
+			ready = f != null and is_instance_valid(f) and cd.x <= 0.0 and f.energy >= float(it.cost)
+		_draw_touch_btn(Vector2(b.c), float(b.r), String(b.get("lbl", "")), int(b.get("size", 12)), col, held, ready)
+		if b.has("pw"):
+			var ic := col
+			if not ready:
+				ic.a = 0.35
+			_icon(String(b.pw), Vector2(b.c) + Vector2(0.0, -1.0), ic)
+			if cd.x > 0.0:
+				var frac: float = clampf(cd.x / cd.y, 0.0, 1.0)
+				draw_arc(Vector2(b.c), float(b.r) - 3.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 24, Color(1, 1, 1, 0.55), 3.0, true)
+
+
+func _draw_touch_btn(c: Vector2, r: float, lbl: String, size: int, col: Color, held: bool, ready: bool) -> void:
+	var a := 0.34 if held else 0.16
+	if not ready:
+		a *= 0.5
+	draw_circle(c, r, Color(0.05, 0.07, 0.12, 0.32))
+	draw_circle(c, r, Color(col.r, col.g, col.b, a))
+	draw_arc(c, r, 0.0, TAU, 40, Color(col.r, col.g, col.b, 0.6 if held else 0.34), 2.5, true)
+	if lbl != "":
+		var w: float = _font().get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var tc := Color(1, 1, 1, 0.92 if ready else 0.45)
+		draw_string(_font(), c + Vector2(-w * 0.5, float(size) * 0.36), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, size, tc)
+
+
 func _draw_power_row(f: Fighter, right: bool, p2: bool) -> void:
 	if f == null or not is_instance_valid(f):
 		return
@@ -237,7 +373,12 @@ func _icon(kind: String, c: Vector2, col: Color) -> void:
 
 
 func _draw_hint() -> void:
-	if game.mode == Mode.SOLO:
+	if game.touch_mode:
+		if game.mode == Mode.SOLO:
+			_txt_c(596.0, "tap the buttons to move, jump, punch, kick, block, dash and cast powers", 12, Color(0.7, 0.8, 0.95, 0.7))
+		else:
+			_txt_c(596.0, "player 1 taps the buttons · player 2 uses the keyboard", 12, Color(0.8, 0.88, 1.0, 0.75))
+	elif game.mode == Mode.SOLO:
 		_txt_c(596.0, "A/D move   W jump   S block   J punch   K kick   SHIFT dash      Q fireball   E lightning   R super speed", 12, Color(0.7, 0.8, 0.95, 0.7))
 	else:
 		_txt_c(595.0, "P1  WASD · J punch · K kick · SHIFT dash · Q E R        P2  arrows · . punch · / kick · , dash · ; ' [", 11, Color(0.8, 0.88, 1.0, 0.75))
@@ -267,41 +408,56 @@ func _draw_title() -> void:
 	_txt_c0(22.0, "STICK POWERS", 60, Color(0.55, 0.92, 1.0))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_txt_c(186.0, "stick combat with super powers", 19, Color(0.8, 0.85, 1.0, 0.85))
-	_txt_c(222.0, "1 / SPACE = solo waves        2 = two players", 20, Color(1.0, 0.85, 0.35))
+	if not game.touch_mode:
+		_txt_c(222.0, "1 / SPACE = solo waves        2 = two players", 20, Color(1.0, 0.85, 0.35))
+	else:
+		_txt_c(222.0, "tap a mode below to start", 20, Color(1.0, 0.85, 0.35))
 
-	var p1 := [
-		"PLAYER 1",
-		"A D   move      W   jump",
-		"S   block      SHIFT   dash",
-		"J   punch      K   kick",
-		"Q   FIREBALL      30",
-		"E   LIGHTNING     45",
-		"R   SUPER SPEED   35",
-		"",
-		"lightning strikes where you stand",
-	]
-	var p2 := [
-		"PLAYER 2",
-		"left right  move    up  jump",
-		"down  block       ,  dash",
-		".  punch        /  kick",
-		";  FIREBALL",
-		"'  LIGHTNING",
-		"[  SUPER SPEED",
-		"",
-		"numpad 4 5 6 also work",
-		"speed doubles movement and attacks",
-	]
 	var y := 262.0
-	for i in p1.size():
-		var c := Color(0.4, 0.95, 1.0) if i == 0 else Color(0.85, 0.9, 1.0, 0.88)
-		_txt(Vector2(72, y), String(p1[i]), 15, c)
-		var c2 := Color(1.0, 0.6, 0.9) if i == 0 else Color(0.85, 0.9, 1.0, 0.88)
-		_txt(Vector2(420, y), String(p2[i]), 15, c2)
-		y += 22.0
+	if game.touch_mode:
+		var tips := [
+			"tap the on-screen buttons to play:",
+			"hold  <  >  to walk          JUMP  to leap",
+			"PUNCH   KICK   BLOCK   DASH   to fight",
+			"the three round buttons on the right cast powers",
+			"two players needs a keyboard",
+		]
+		for line in tips:
+			_txt_c(y, String(line), 17, Color(0.85, 0.9, 1.0, 0.88))
+			y += 26.0
+	else:
+		var p1 := [
+			"PLAYER 1",
+			"A D   move      W   jump",
+			"S   block      SHIFT   dash",
+			"J   punch      K   kick",
+			"Q   FIREBALL      30",
+			"E   LIGHTNING     45",
+			"R   SUPER SPEED   35",
+			"",
+			"lightning strikes where you stand",
+		]
+		var p2 := [
+			"PLAYER 2",
+			"left right  move    up  jump",
+			"down  block       ,  dash",
+			".  punch        /  kick",
+			";  FIREBALL",
+			"'  LIGHTNING",
+			"[  SUPER SPEED",
+			"",
+			"numpad 4 5 6 also work",
+			"speed doubles movement and attacks",
+		]
+		for i in p1.size():
+			var c := Color(0.4, 0.95, 1.0) if i == 0 else Color(0.85, 0.9, 1.0, 0.88)
+			_txt(Vector2(72, y), String(p1[i]), 15, c)
+			var c2 := Color(1.0, 0.6, 0.9) if i == 0 else Color(0.85, 0.9, 1.0, 0.88)
+			_txt(Vector2(420, y), String(p2[i]), 15, c2)
+			y += 22.0
 
-	_draw_title_button(BTN_SOLO, "SOLO WAVES", "SPACE / 1", Color(0.4, 0.95, 1.0))
-	_draw_title_button(BTN_VS, "TWO PLAYERS", "2", Color(1.0, 0.6, 0.9))
+	_draw_title_button(BTN_SOLO, "SOLO WAVES", "TAP" if game.touch_mode else "SPACE / 1", Color(0.4, 0.95, 1.0))
+	_draw_title_button(BTN_VS, "TWO PLAYERS", "TAP" if game.touch_mode else "2", Color(1.0, 0.6, 0.9))
 	_txt_c(538.0, "Weapons drop in the arena: sword, spear, bow. Walk over one to grab it.", 15, Color(0.9, 0.85, 0.6, 0.8))
 	_txt_c(562.0, "Bosses and a weapon upgrade every 5th wave. Hits and time fill your energy.", 15, Color(0.75, 0.85, 1.0, 0.7))
 
